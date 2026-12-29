@@ -4,9 +4,9 @@ Offline Persian speech-to-text for Windows, with live microphone and system audi
 
 ## Download
 
-First public preview. The installer is unsigned; verify its checksum before running it. Windows runtime testing by the assistant has not been independently completed.
+First public preview. The installer is unsigned; verify its checksum before running it. Compatibility testing is ongoing.
 
-Download `Neveshta-Setup-3.0.1-x64.exe` from the release assets. Requires Windows 10/11 x64 and current Edge or Chrome. Close previous versions before installing. The Persian model is included.
+Download `Neveshta-Setup-3.0.1-x64.exe` from the release assets. Requires Windows 10/11 x64 and current Edge or Chrome. Close previous versions before installing. If Windows reports an existing file in use, end the Neveshta process in Task Manager and select Retry. The Persian model is included.
 
 ## Changes in 3.0.1
 

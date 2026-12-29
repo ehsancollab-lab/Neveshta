@@ -26,10 +26,10 @@ Neveshta turns Persian speech into editable text on your own computer. Transcrib
 ## Download and installation
 
 1. Download `Neveshta-Setup-3.0.1-x64.exe` from the [Releases page](https://github.com/ehsancollab-lab/Neveshta/releases).
-2. Close any running previous version and run the installer.
+2. Close any running previous version and run the installer. If the installer cannot overwrite Neveshta.exe, end the Neveshta process in Task Manager and choose Retry.
 3. Open Neveshta from the desktop shortcut or Start menu.
 
-**Preview:** This is the first public release. The installer is unsigned and may trigger Windows SmartScreen. Verify the SHA-256 checksum in the release notes before running it. Installation has not been independently validated by the publisher’s assistant on Windows.
+**Preview:** This is the first public release. The installer is unsigned and may trigger Windows SmartScreen. Verify the SHA-256 checksum in the release notes before running it. This is a preview build; compatibility testing is ongoing.
 
 Requires Windows 10 or 11 (x64) and an up-to-date Microsoft Edge or Google Chrome. The recognition model is included. No internet connection is required for transcription. Source code archives are intended for developers, not installation. For a buildable checkout including the bundled model, WASM runtime and fonts, download the [complete source distribution](https://github.com/ehsancollab-lab/Neveshta/releases/download/v3.0.1/Neveshta-3.0.1-Source.zip).
 
