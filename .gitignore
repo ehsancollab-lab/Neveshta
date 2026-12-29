@@ -1,0 +1,10 @@
+out/
+*.exe
+*.lnk
+*.log
+*.wav
+*.mp3
+*.webm
+History/
+.DS_Store
+Thumbs.db

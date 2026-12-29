@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+    نوشتا</title
+  ><link rel="icon" href="icon-blue.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <aside id="side">
+      <header>
+        <button class="brand" title="دربارهٔ نوشتا"><img src="wordmark.svg" alt="نوشتا" /></button
+        ><button id="panel" title="باز و بسته کردن نوار کناری"><i data-i="panel"></i></button>
+      </header>
+      <button id="new" title="تبدیل جدید" class="black"><i data-i="plus"></i><span>تبدیل جدید</span></button>
+      <nav id="list"></nav>
+      <button class="bottom" title="درباره نرم افزار">
+        <i data-i="disk"></i><span>درباره نرم افزار</span>
+      </button>
+    </aside>
+    <main>
+      <article>
+        <div class="switch" id="switch">
+          <button id="upload"><i data-i="upload"></i>آپلود فایل</button
+          ><button id="live"><i data-i="wave"></i>تبدیل زنده</button>
+        </div>
+        <div id="reader" hidden>
+          <i id="folderIcon" data-i="folder"></i>
+          <div class="info">
+            <h1 id="title"></h1>
+            <div id="date"></div>
+          </div>
+          <button id="more" title="گزینه‌ها"><i data-i="dots"></i></button>
+        </div>
+        <section id="files" hidden></section>
+        <div id="fileView" hidden>
+          <button id="pick" disabled>
+            <i data-i="file"></i><strong>فایل صوتی رو اینجا رها کن</strong
+            ><span>یا برای انتخاب فایل کلیک کن</span><small dir="ltr">MP3 · WAV · M4A · OGG · WEBM</small>
+          </button>
+          <input hidden id="file" type="file" accept="audio/*,.ogg,.opus,.m4a,.webm,.mp4" />
+          <div id="progress" hidden>
+            <div class="row">
+              <i data-i="file"></i><strong dir="auto" id="filename"></strong
+              ><span id="elapsed" dir="ltr"></span><b id="percent"></b>
+            </div>
+            <progress id="bar" max="100" value="0"></progress>
+            <div class="row"><span id="stage"></span><span id="duration" dir="ltr"></span></div>
+            <button id="cancel">لغو تبدیل</button>
+          </div>
+        </div>
+        <div id="liveView">
+          <canvas id="wave" height="90" aria-label="شدت صدای دریافتی"></canvas>
+          <button id="mic" class="black" disabled><i data-i="mic"></i><span>شروع ضبط</span></button>
+          <div id="clock" dir="ltr" hidden></div>
+          <div id="source" hidden></div>
+        </div>
+        <div id="editor" hidden>
+          <textarea id="out" readonly aria-label="متن گفتار" spellcheck="false"></textarea>
+          <div class="row" id="tools">
+            <span id="count"></span
+            ><button id="copy" disabled><i data-i="copy"></i><span>کپی متن</span></button
+            ><button id="export" class="black"><i data-i="download"></i>خروجی گرفتن</button>
+          </div>
+        </div>
+        <div id="status" role="status">در حال آماده‌سازی…</div>
+        <div id="saveState" role="alert"></div>
+      </article>
+    </main>
+    <div id="menu" hidden></div>
+    <dialog id="dialog">
+      <form id="form">
+        <h2 id="question"></h2>
+        <p id="detail"></p>
+        <input id="name" maxlength="96" autocomplete="off" aria-label="نام" /><select
+          id="target"
+          aria-label="پوشه"
+        ></select>
+        <div class="row">
+          <button class="black" id="yes">ذخیره</button><button type="button" id="no">انصراف</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="about" aria-label="دربارهٔ نوشتا">
+      <img src="wordmark-blue.svg" alt="نوشتا" />
+      <div>
+        <strong>نوشتا · نسخهٔ ۳٫۰٫۱</strong>
+        <p>
+          نوشتا یک نرم افزار تبدیل گفتار فارسی به متن با TinyASR هست که بر اساس نیاز شخصی خودم توسعه داده شد،
+          ولی به نظرم رسید که بد نباشه با بقیه هم به اشتراک بذارم که اگر خواستن ازش به صورت غیر تجاری استفاده
+          کنن.<br /><br />خوشحال میشم اگه این نرم افزار رو دوست داشتید به دیده شدنش حتما کمک کنید.
+        </p>
+        <b>راه‌های ارتباط با من</b>
+        <a href="https://github.com/ehsancollab-lab" target="_blank" rel="noopener noreferrer"
+          ><i data-i="github"></i><span dir="ltr">https://github.com/ehsancollab-lab</span></a
+        >
+        <a href="https://x.com/ehsandesignss" target="_blank" rel="noopener noreferrer"
+          ><i data-i="x"></i><span dir="ltr">https://x.com/ehsandesignss</span></a
+        >
+        <a href="https://www.linkedin.com/in/ehsan-masoomi/" target="_blank" rel="noopener noreferrer"
+          ><i data-i="linkedin"></i><span dir="ltr">https://www.linkedin.com/in/ehsan-masoomi/</span></a
+        >
+        <button id="recover" disabled>بازیابی تاریخچهٔ قبلی</button>
+        <form method="dialog"><button class="black">بستن</button></form>
+      </div>
+    </dialog>
+    <dialog id="legacy">
+      <h2>بازیابی تاریخچهٔ قبلی</h2>
+      <p id="recoveryInfo" role="status"></p>
+      <div id="choices"></div>
+      <div class="row"><button id="restore" class="black" disabled>بازیابی انتخاب‌ها</button><button id="dismiss">بستن</button></div>
+    </dialog>
+    <script src="icons.js"></script>
+    <script src="ui.js"></script>
+  </body>
+</html>

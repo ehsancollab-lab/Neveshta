@@ -1,0 +1,13 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$env:GOOS = 'windows'
+$env:GOARCH = 'amd64'
+New-Item -ItemType Directory -Force out | Out-Null
+go build -buildvcs=false -trimpath -ldflags="-H windowsgui -s -w" -o out/Neveshta.exe .
+if ($LASTEXITCODE) {throw 'Build failed'}
+tar.exe -a -cf out/Source.zip --exclude=*.gz --exclude=*.wasm app brand docs installer licenses third_party main.go widget.go history.go capture_windows.go mini_windows.go go.mod icon_windows_amd64.syso build.ps1 README.md BRAND.md BUILD.md RELEASE.md LICENSE Guide.txt
+if ($LASTEXITCODE) {throw 'Source archive failed'}
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+if (!(Test-Path $compiler)) {$compiler = 'makensis.exe'}
+& $compiler /INPUTCHARSET UTF8 installer/setup.nsi
+if ($LASTEXITCODE) {throw 'Installer failed'}

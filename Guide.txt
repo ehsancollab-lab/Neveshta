@@ -1,0 +1,14 @@
+Neveshta 3.0.1 | Offline Persian speech-to-text
+
+Open Neveshta from Start or the desktop shortcut. Requires Windows 10/11 x64 and current Edge or Chrome. The Persian model and font are bundled.
+
+Start live recording to capture the microphone and default Windows playback device. Use headphones to avoid duplicate speaker audio. Obtain consent before recording meetings. Stop with the red square.
+
+In file mode, choose or drop an audio file. Progress indicates audio submitted to the engine; elapsed time is shown separately. Cancel discards incomplete file results. The floating widget appears when minimized during processing. Closing it during live recording only hides it; in file mode the cross cancels processing.
+
+Use the right sidebar to browse folders and history. Open a transcript to edit, copy or export TXT. The three-dot menu supports renaming, pinning, moving and deletion. Deleting a folder preserves transcripts. New conversions started inside a folder are saved there.
+
+Raw audio is not retained. Unencrypted transcripts are stored at:
+%LOCALAPPDATA%\Neveshta\History
+
+Version 3.0.1 starts with a separate history. To copy selected records from earlier versions, open About from the bottom of the sidebar and choose the recovery button above Close. Select a folder and its entries together to preserve their grouping. Existing files in the former Transcript App folder stay untouched. Reinstalling preserves your new Neveshta history. Source.zip in the installation directory contains source and build instructions.
