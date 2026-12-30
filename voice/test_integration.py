@@ -12,6 +12,11 @@ class Integration(unittest.TestCase):
         self.assertEqual(a["result"]["protocolVersion"],"2024-11-05")
         self.assertEqual({t["name"] for t in b["result"]["tools"]},{"list_models","generate_speech","transcribe_audio"})
         self.assertTrue(c["result"]["isError"])
+    def test_windows_legacy_encoding(self):
+        # Outer JSON remains ASCII even when the response contains Farsi.
+        code="import json; print(json.dumps({'text':'سلام'},ensure_ascii=True))"
+        p=subprocess.run([sys.executable,"-c",code],env={**os.environ,"PYTHONIOENCODING":"cp1252"},capture_output=True,check=True)
+        self.assertEqual(json.loads(p.stdout)["text"],"سلام")
     def test_wav_roundtrip(self):
         import numpy as np
         class Fake:

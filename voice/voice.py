@@ -132,7 +132,7 @@ def main():
     elif args.cmd=="mcp":mcp()
     elif args.cmd=="transcribe":
         from asr import transcribe
-        print(json.dumps(transcribe(args.input),ensure_ascii=False))
+        print(json.dumps(transcribe(args.input),ensure_ascii=True))
     elif args.cmd=="serve":
         token=os.environ.get("NEVESHTA_API_TOKEN","")
         if len(token)<32:parser.error("Set NEVESHTA_API_TOKEN to a random secret (at least 32 characters)")
@@ -141,7 +141,8 @@ def main():
         if bool(args.text)==bool(args.text_file):parser.error("Supply exactly one of --text and --text-file")
         req=vars(args)
         if args.text_file:req["text"]=pathlib.Path(args.text_file).read_text(encoding="utf-8-sig")
-        print(json.dumps(save(req,args.output),ensure_ascii=False))
+        print(json.dumps(save(req,args.output),ensure_ascii=True))
 if __name__=="__main__":
+    if hasattr(sys.stderr,"reconfigure"):sys.stderr.reconfigure(errors="backslashreplace")
     try:main()
     except Exception as e:print(str(e),file=sys.stderr);sys.exit(1)
