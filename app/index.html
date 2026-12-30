@@ -11,7 +11,11 @@
         ><button id="panel" title="باز و بسته کردن نوار کناری"><i data-i="panel"></i></button>
       </header>
       <button id="new" title="تبدیل جدید" class="black"><i data-i="plus"></i><span>تبدیل جدید</span></button>
-      <button id="speechOpen">تبدیل متن به صدا</button><label class="dictation-toggle"><input id="dictationEnabled" type="checkbox"> تایپ صوتی سراسری (Ctrl+Shift+Space)</label><nav id="list"></nav>
+      <button id="speechOpen">تبدیل متن به صدا</button>
+      <div class="dictation-toggle">
+        <label><input id="dictationEnabled" type="checkbox" disabled>تایپ صوتی سراسری</label>
+        <button id="dictationOpen" disabled aria-label="تنظیمات تایپ صوتی"><bdi id="dictationKeys" dir="ltr"></bdi>تنظیمات</button>
+      </div><nav id="list"></nav>
       <button class="bottom" title="درباره نرم افزار">
         <i data-i="disk"></i><span>درباره نرم افزار</span>
       </button>
@@ -126,6 +130,26 @@
 <div class="row"><button id="speechGenerate" class="black">تولید صدا</button><button id="speechDownload" disabled>ذخیره صدا</button></div>
 <p>نصب اولیه به اینترنت و Python 3.11 نیاز دارد. مدل استودیویی چند گیگابایت فضا نیاز دارد.</p><button id="speechSetup" type="button">نصب مدل انتخابی</button>
 <form method="dialog"><button>بستن</button></form>
+</dialog>
+<dialog id="dictationPanel" aria-labelledby="dTitle">
+  <h2 id="dTitle">تنظیمات تایپ صوتی</h2>
+  <div>میانبر سراسری</div>
+  <div class="keypair" dir="ltr">
+    <select id="dMods" aria-label="کلیدهای کمکی">
+      <option value="6">Ctrl + Shift</option><option value="3">Ctrl + Alt</option>
+      <option value="5">Alt + Shift</option><option value="7">Ctrl + Alt + Shift</option>
+      <option value="2">Ctrl</option><option value="1">Alt</option>
+    </select> + <select id="dKey" aria-label="کلید اصلی"></select>
+  </div>
+  <label><input id="dHold" type="checkbox">فقط وقتی کلید اصلی را نگه می‌دارم ضبط کن</label>
+  <p>در حالت عادی یک بار برای شروع و بار دیگر برای توقف بزنید. تا پایان درج، در همان کادر بمانید و تایپ نکنید.</p>
+  <label><input id="dOverlay" type="checkbox">نمایش نوار شناور ضبط</label>
+  <label><input id="dRemember" type="checkbox">وضعیت روشن یا خاموش را به خاطر بسپار</label>
+  <label for="dDelay">سرعت درج متن</label>
+  <select id="dDelay"><option value="20">عادی · ۲۵ نویسه در ثانیه</option><option value="30">آهسته · ۱۷ نویسه در ثانیه</option><option value="40">آهسته‌تر · ۱۲ نویسه در ثانیه</option></select>
+  <p>در کادر رمز عبور استفاده نکنید. اگر حروف تکرار می‌شوند سرعت را کمتر کنید.</p>
+  <div id="dError" role="alert"></div>
+  <div class="row"><button id="dSave" class="black">ذخیره</button><button id="dClose">انصراف</button><button id="dReset">پیش‌فرض</button></div>
 </dialog>
 <script src="speech.js"></script>
 <script src="icons.js"></script>

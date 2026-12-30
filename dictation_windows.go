@@ -3,76 +3,177 @@ package main
 import (
  "encoding/json"
  "net/http"
+ "os"
+ "path/filepath"
  "sync"
  "time"
  "unicode/utf16"
  "unsafe"
 )
 
+type preferences struct {
+ Enabled, Hold, Remember, Overlay bool
+ Mods, Key, Delay int
+}
+
+func (p preferences) valid() bool {
+ return p.Mods>=1 && p.Mods<=7 && (p.Mods&3)!=0 &&
+  (p.Key==32 || p.Key>=48 && p.Key<=57 || p.Key>=65 && p.Key<=90 || p.Key>=112 && p.Key<=122) &&
+  (p.Delay==20 || p.Delay==30 || p.Delay==40)
+}
+
+type change struct {
+ P preferences
+ Done chan string
+}
+var changes=make(chan change)
 var dictation struct {
  sync.Mutex
- enabled bool
- registered bool
- typing bool
+ preferences
+ typing, stopping bool
  target uintptr
  pid uint32
+ id uintptr
 }
+
+func configPath() string {
+ dir,err:=os.UserCacheDir()
+ if err!=nil{return ""}
+ return filepath.Join(dir,"Neveshta","dictation.json")
+}
+
+func savePreferences(p preferences) error {
+ path:=configPath()
+ if err:=os.MkdirAll(filepath.Dir(path),0700);err!=nil{return err}
+ p.Enabled=p.Enabled && p.Remember
+ data,_:=json.Marshal(p)
+ if err:=os.WriteFile(path+".tmp",data,0600);err!=nil{return err}
+ return os.Rename(path+".tmp",path)
+}
+
+// Called only on the widget's locked OS thread. Reserve a replacement
+// before releasing the old shortcut so conflicts never lose the old binding.
+func applyPreferences(p preferences, persist bool) string {
+ dictation.Lock()
+ defer dictation.Unlock()
+ if !p.valid(){return "invalid"}
+ if dictation.target!=0 || dictation.typing{return "busy"}
+ old:=dictation.preferences
+ replace:=p.Enabled && (!old.Enabled || old.Mods!=p.Mods || old.Key!=p.Key)
+ id:=uintptr(89)
+ if dictation.id==89{id=90}
+ if replace && ui("RegisterHotKey",0,id,uintptr(p.Mods)|0x4000,uintptr(p.Key))==0{return "conflict"}
+ if persist && savePreferences(p)!=nil {
+  if replace{ui("UnregisterHotKey",0,id)}
+  return "storage"
+ }
+ if old.Enabled && (replace || !p.Enabled){ui("UnregisterHotKey",0,dictation.id)}
+ if replace{dictation.id=id}
+ dictation.preferences=p
+ return ""
+}
+
+var initialized=make(chan struct{})
+var startupError string
+func initDictation(){
+ p:=preferences{Mods:6,Key:32,Delay:20,Overlay:true}
+ var saved preferences
+ if b,err:=os.ReadFile(configPath());err==nil && json.Unmarshal(b,&saved)==nil && saved.valid(){
+  p=saved
+  p.Enabled=p.Enabled && p.Remember
+ }
+ startupError=applyPreferences(p,false)
+ if startupError!=""{p.Enabled=false;applyPreferences(p,false)}
+ close(initialized)
+}
+
 func dictationSettings(w http.ResponseWriter,r *http.Request) {
- var req struct{Enabled bool}
- if json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req)!=nil {http.Error(w,"Invalid input",400);return}
- dictation.Lock();defer dictation.Unlock()
- if req.Enabled && !dictation.registered {http.Error(w,"Hotkey unavailable",409);return}
- dictation.enabled=req.Enabled
- if !req.Enabled {dictation.target=0}
+ var req struct{Read bool; preferences}
+ if json.NewDecoder(http.MaxBytesReader(w,r.Body,1024)).Decode(&req)!=nil {http.Error(w,"invalid",400);return}
+ select{case <-initialized: case <-time.After(3*time.Second):http.Error(w,"unavailable",503);return}
+ if req.Read {
+  dictation.Lock()
+  defer dictation.Unlock()
+  json.NewEncoder(w).Encode(struct{preferences; Warning string}{dictation.preferences,startupError})
+  return
+ }
+ c:=change{req.preferences,make(chan string,1)}
+ select {case changes<-c:case <-time.After(3*time.Second):http.Error(w,"unavailable",503);return}
+ if reason:=<-c.Done;reason!=""{http.Error(w,reason,409);return}
  w.WriteHeader(204)
 }
-func toggleDictation() {
+
+func keyDown(k int)bool{return ui("GetAsyncKeyState",uintptr(k))&0x8000!=0}
+func modifiersDown()bool{
+ for _,k:=range []int{16,17,18,91,92}{if keyDown(k){return true}}
+ return false
+}
+func stopDictation(){
+ if !dictation.stopping {
+  select{case commands<-3:dictation.stopping=true;default:}
+ }
+}
+func pollDictation(){
+ select{case c:=<-changes:c.Done<-applyPreferences(c.P,true);default:}
+ dictation.Lock()
+ defer dictation.Unlock()
+ if dictation.target!=0 && dictation.Hold && !keyDown(dictation.Key){stopDictation()}
+}
+func windowPID(hwnd uintptr)uint32{
+ var pid uint32
+ user.NewProc("GetWindowThreadProcessId").Call(hwnd,uintptr(unsafe.Pointer(&pid)))
+ return pid
+}
+func toggleDictation(id uintptr) {
  dictation.Lock();defer dictation.Unlock()
- if !dictation.enabled||dictation.typing{return}
+ if !dictation.Enabled||dictation.typing||id!=dictation.id{return}
  if dictation.target!=0 {
-  select{case commands<-3:default:};return
+  if !dictation.Hold {stopDictation()}
+  return
  }
  if snapshot().Job!="" {return}
  target:=ui("GetForegroundWindow")
  if target==0{return}
- var pid uint32
- ui("GetWindowThreadProcessId",target,uintptr(unsafe.Pointer(&pid)))
+ pid:=windowPID(target)
  if pid==0{return}
- select{case commands<-2:dictation.target=target;dictation.pid=pid;default:}
+ select{case commands<-2:dictation.target=target;dictation.pid=pid;dictation.stopping=false;default:}
 }
 func dictationCancel(w http.ResponseWriter,r *http.Request) {
  dictation.Lock();dictation.target=0;dictation.Unlock();w.WriteHeader(204)
 }
-// Send keyboard Unicode events only to the same foreground window that
-// initiated the hotkey. Never use clipboard, never press Enter, never refocus.
 func dictationInsert(w http.ResponseWriter,r *http.Request) {
  var req struct{Text string}
  if json.NewDecoder(http.MaxBytesReader(w,r.Body,50000)).Decode(&req)!=nil {http.Error(w,"Invalid text",400);return}
  dictation.Lock()
- target,pid,enabled:=dictation.target,dictation.pid,dictation.enabled
+ if dictation.typing || dictation.target==0 {dictation.Unlock();http.Error(w,"missing",409);return}
+ target,pid,p:=dictation.target,dictation.pid,dictation.preferences
  dictation.target=0
  dictation.typing=true
  dictation.Unlock()
  defer func(){dictation.Lock();dictation.typing=false;dictation.Unlock()}()
- var nowPID uint32
- ui("GetWindowThreadProcessId",target,uintptr(unsafe.Pointer(&nowPID)))
- if target==0||!enabled||ui("GetForegroundWindow")!=target||pid!=nowPID {http.Error(w,"Focus changed; copy the transcript manually",409);return}
+ same:=func()bool{return ui("GetForegroundWindow")==target && windowPID(target)==pid}
+ deadline:=time.Now().Add(1500*time.Millisecond)
+ for modifiersDown() || keyDown(p.Key) {
+  if !same(){http.Error(w,"focus",409);return}
+  if time.Now().After(deadline){http.Error(w,"held",409);return}
+  time.Sleep(15*time.Millisecond)
+ }
+ if !same(){http.Error(w,"focus",409);return}
  units:=utf16.Encode([]rune(req.Text))
  if len(units)==0||len(units)>10000 {http.Error(w,"Invalid text",400);return}
  // INPUT on Windows x64: DWORD type, padding, 32 byte union.
  type keyboardInput struct{Type uint32; Pad uint32; VK,Scan uint16; Flags,Time uint32; Pad2 uint32; Extra uintptr; Tail uint64}
  if unsafe.Sizeof(keyboardInput{})!=40 {http.Error(w,"Unsupported architecture",500);return}
- focused:=func()bool{return ui("GetForegroundWindow")==target}
+ focused:=func()bool{return same() && !modifiersDown() && r.Context().Err()==nil}
  send:=func(unit uint16,keyUp bool)bool{
   event:=keyboardInput{Type:1,Scan:unit,Flags:4}
   if keyUp {event.Flags=6}
-  return ui("SendInput",1,uintptr(unsafe.Pointer(&event)),unsafe.Sizeof(event))==1
+  n,_,_:=user.NewProc("SendInput").Call(1,uintptr(unsafe.Pointer(&event)),unsafe.Sizeof(event));return n==1
  }
- switch typeText(req.Text,focused,send,func(){time.Sleep(20*time.Millisecond)}) {
- case errFocusChanged: http.Error(w,"Focus changed; the text may be partially inserted",409);return
- case errInputBlocked: http.Error(w,"Windows blocked or partially inserted text; check your document",409);return
+ switch typeText(req.Text,focused,send,func(){time.Sleep(time.Duration(p.Delay)*time.Millisecond)}) {
+ case errFocusChanged: http.Error(w,"partial",409);return
+ case errInputBlocked: http.Error(w,"blocked",409);return
  }
  w.WriteHeader(204)
 }
-func registerDictationHotkey() bool{ ok:=ui("RegisterHotKey",0,89,0x4000|2|4,0x20)!=0;dictation.Lock();dictation.registered=ok;dictation.Unlock();return ok }
-func unregisterDictationHotkey(){ui("UnregisterHotKey",0,89)}
+

@@ -442,7 +442,7 @@ function widget() {
     job: job?.id || "",
     start: job?.created || 0,
     percent: pct,
-    hidden: document.hidden,
+    hidden: dictating ? !!prefs?.Overlay : document.hidden,
   };
   stateQueue = stateQueue.then(() => post("state", s, "state")).catch(() => {});
 }
@@ -452,9 +452,62 @@ document.onvisibilitychange = () => {
 };
 let dictating = false;
 const dictationPost=(method,body={})=>post("dictation/"+method,body,"dictation");
-$("dictationEnabled").onchange=async()=>{
-  try {const response=await dictationPost("settings",{enabled:$("dictationEnabled").checked}); if(!response.ok)throw Error();}
-  catch { $("dictationEnabled").checked=false; say("فعال‌سازی تایپ صوتی ناموفق بود."); }
+let prefs;
+const dToggle=$("dictationEnabled"), dPanel=$("dictationPanel");
+const reasons={
+  conflict:"این میانبر در ویندوز اشغال است. ترکیب دیگری انتخاب کنید.",
+  busy:"ابتدا ضبط و درج متن را تمام کنید.",
+  storage:"ذخیرهٔ تنظیمات روی دیسک انجام نشد.",
+  held:"کلید میانبر هنوز پایین بود. بعد از توقف کلیدها را رها کنید.",
+  focus:"پنجرهٔ مقصد تغییر کرد. برای حفظ حریم خصوصی درج متوقف شد.",
+  partial:"فوکوس یا وضعیت کلیدها تغییر کرد. بخشی از متن ممکن است درج شده باشد.",
+  blocked:"ویندوز ارسال کلیدها را نپذیرفت. سطح دسترسی برنامهٔ مقصد را بررسی کنید.",
+  missing:"مقصد ضبط دیگر در دسترس نیست.",
+  "Invalid text":"متن برای درج خودکار طولانی است."
+};
+const shortcut=p=>[p.Mods&2?"Ctrl":"",p.Mods&4?"Shift":"",p.Mods&1?"Alt":"",
+  p.Key===32?"Space":p.Key>=112?"F"+(p.Key-111):String.fromCharCode(p.Key)].filter(Boolean).join(" + ");
+function showPrefs(p){
+  prefs=p;
+  dToggle.checked=p.Enabled;
+  $("dictationKeys").textContent=shortcut(p);
+  $("dictationOpen").disabled=dToggle.disabled=false;
+}
+async function configure(p){
+  const r=await dictationPost("settings",p);
+  if(!r.ok)throw Error(reasons[(await r.text()).trim()]||"ارتباط با میانبر ویندوز برقرار نشد.");
+  if(p.Read){
+    const settings=await r.json();
+    if(settings.Warning)say(reasons[settings.Warning]);
+    showPrefs(settings);
+  }else showPrefs(p);
+}
+configure({Read:true}).catch(()=>say("تنظیمات تایپ صوتی در دسترس نیست."));
+dToggle.onchange=async()=>{
+  const Enabled=dToggle.checked;
+  dToggle.checked=prefs.Enabled;
+  dToggle.disabled=$("dictationOpen").disabled=true;
+  try {await configure({...prefs,Enabled});say("");}
+  catch(e){showPrefs(prefs);say(e.message);}
+};
+for(const n of [32,...Array.from({length:10},(_,i)=>48+i),...Array.from({length:26},(_,i)=>65+i),...Array.from({length:11},(_,i)=>112+i)])
+  $("dKey").add(new Option(shortcut({Mods:0,Key:n}),n));
+function editPrefs(p){
+  for(const name of ["Key","Mods","Delay"])$("d"+name).value=p[name];
+  for(const name of ["Remember","Overlay","Hold"])$("d"+name).checked=p[name];
+  $("dError").textContent="";
+}
+$("dictationOpen").onclick=()=>{editPrefs(prefs);dPanel.showModal();};
+$("dReset").onclick=()=>editPrefs({Key:32,Mods:6,Delay:20,Overlay:true});
+$("dClose").onclick=()=>dPanel.close();
+$("dSave").onclick=async()=>{
+  const next={...prefs};
+  for(const name of ["Key","Mods","Delay"])next[name]=Number($("d"+name).value);
+  for(const name of ["Remember","Overlay","Hold"])next[name]=$("d"+name).checked;
+  $("dSave").disabled=true;
+  try {await configure(next);dPanel.close();say("");}
+  catch(e){$("dError").textContent=e.message;}
+  finally{$("dSave").disabled=false;}
 };
 async function events() {
   try {
@@ -536,7 +589,9 @@ function finish(msg = "") {
     dictating=false;
     const text=out.value.trim();
     const action=text && !msg && !notice ? dictationPost("insert",{text}) : dictationPost("cancel");
-    action.then(r=>{if(!r.ok)say("درج خودکار انجام نشد؛ متن را کپی کنید.");}).catch(()=>say("درج خودکار انجام نشد؛ متن را کپی کنید."));
+    action.then(async r=>{
+      if(!r.ok) say((reasons[(await r.text()).trim()]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
+    }).catch(()=>say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید."));
   }
   selected = items.includes(job) ? job : null;
   job = null;

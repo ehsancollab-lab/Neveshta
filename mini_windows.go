@@ -37,7 +37,7 @@ func widget() {
 		runtime.KeepAlive(t)
 		return handle
 	}
-	win := makeWindow("STATIC", "نوشتا", 0x88, 0x80000000, 0, 0, 426, 40, 0, 0)
+	win := makeWindow("STATIC", "نوشتا", 0x08000088, 0x80000000, 0, 0, 426, 40, 0, 0)
 	if win == 0 {
 		return
 	}
@@ -173,9 +173,12 @@ func widget() {
 	}
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		switch m {
-		case 0x84:
+		case 0x21: // WM_MOUSEACTIVATE
+            return 3 // MA_NOACTIVATE
+        case 0x84:
 			return 1
 		case 0x113:
+            if w==2 {pollDictation();return 0}
 			refresh()
 			return 0
 		case 0xf:
@@ -215,11 +218,12 @@ func widget() {
 		return
 	}
 	ui("SetTimer", win, 1, 125, 0)
-	hotkeyOK := registerDictationHotkey()
-	if hotkeyOK { defer unregisterDictationHotkey() }
+	initDictation()
+    ui("SetTimer", win, 2, 40, 0)
+    defer func(){if dictation.Enabled{ui("UnregisterHotKey",0,dictation.id)}}()
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
-		if msg.msg == 0x312 && msg.wp == 89 { toggleDictation(); continue }
+		if msg.msg == 0x312 && (msg.wp == 89 || msg.wp == 90) { toggleDictation(msg.wp); continue }
 		ui("TranslateMessage", uintptr(unsafe.Pointer(&msg)))
 		ui("DispatchMessageW", uintptr(unsafe.Pointer(&msg)))
 	}
