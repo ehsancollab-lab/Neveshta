@@ -1,5 +1,11 @@
 ## Build
 
+This fork also requires Node.js with npm for builds. build.ps1 compiles controls.css with Tailwind 3.4.17 before embedding the UI. For direct Go builds first run the following command. The installed app requires no Node runtime.
+
+```powershell
+npx.cmd --yes tailwindcss@3.4.17 --input controls.css --content ./app/index.html --output app/controls.css --minify
+```
+
 Use Go 1.23.5 or later, NSIS 3.11 and Windows PowerShell with tar.exe. The versioned [complete source distribution](https://github.com/ehsancollab-lab/Neveshta/releases/download/v3.0.1/Neveshta-3.0.1-Source.zip) includes the model, WASM modules, fonts and Windows icon resource. The Git repository contains the editable source and documentation; use the complete source distribution for all bundled runtime assets. Extract it and run the build from that folder; do not use GitHub’s automatically generated Source code archive as a substitute. Run `./build.ps1` from PowerShell. Outputs are placed in `out/`. For a standalone executable, run this on Windows x64.
 
 ```powershell

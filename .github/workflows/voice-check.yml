@@ -38,7 +38,10 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           go test ./...
+          if ($LASTEXITCODE) {throw "Go tests failed"}
           ./build.ps1
+      - name: Windows browser form checks
+        run: node tests/controls.cjs
       - name: Installer smoke test
         run: |
           $setup = Get-ChildItem out/*Setup*.exe | Select-Object -First 1

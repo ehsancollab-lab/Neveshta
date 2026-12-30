@@ -608,10 +608,8 @@ a:hover {
 #speechDialog { width:min(600px,95vw); max-height:95vh; overflow:auto; }
 #speechDialog textarea { width:100%; border:1px solid var(--line); padding:12px; border-radius:12px; resize:vertical; }
 #speechDialog label { display:flex; gap:12px; align-items:center; margin:12px 0; }
-#speechDialog select,#speechDialog input { border:1px solid var(--line); padding:8px; border-radius:8px; }
 #speechDialog audio { width:100%; }
 
-.dictation-toggle { display:flex; gap:8px; align-items:center; padding:8px; font-size:12px; }
 
 #aacOptions:not([hidden]) {
   display: flex;
@@ -620,25 +618,3 @@ a:hover {
   gap: 12px;
   margin: 12px 0;
 }
-#aacMinutes {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid #999;
-  border-radius: 8px;
-  padding: 4px 12px;
-}
-.dictation-toggle {display:grid; margin:4px 16px; padding:10px 12px; background:white; border:1px solid var(--line); border-radius:14px; gap:4px}
-.mini .dictation-toggle,.mini #speechOpen {display:none}
-.dictation-toggle label,#dictationPanel label {display:flex;align-items:center;gap:9px;cursor:pointer;font-size:14px}
-.dictation-toggle input,#dictationPanel input {width:18px;height:18px;flex:none;margin:0;accent-color:var(--blue)}
-#dictationOpen {padding:0;justify-content:space-between;color:var(--blue);min-height:28px;font-size:13px}
-#dictationKeys {font:12px system-ui;color:#444;direction:ltr}
-#dictationPanel {width:min(440px,94vw);max-height:92vh;overflow:auto}
-#dictationPanel label {margin:16px 0 6px}
-#dictationPanel p {color:#606060;font-size:13px;margin:6px 0}
-#dictationPanel .keypair {display:flex;align-items:center;gap:10px;margin-top:8px;font-family:system-ui}
-#dictationPanel .keypair select {min-width:0}
-#dKey {max-width:100px}
-#dError {color:var(--red)}
-#dictationPanel .row {margin-top:20px;flex-wrap:wrap}

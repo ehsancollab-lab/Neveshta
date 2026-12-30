@@ -1,0 +1,115 @@
+/* Tailwind utilities only. Keep the existing desktop reset and typography. */
+@tailwind utilities;
+.dictation-toggle {@apply grid my-1 mx-4 py-2.5 px-3 bg-white; border:1px solid var(--line); border-radius:14px; gap:4px}
+.mini .dictation-toggle,.mini #speechOpen {display:none}
+.dictation-toggle label,#dictationPanel label {@apply flex items-center gap-2 cursor-pointer text-sm;}
+#dictationOpen {padding:0;justify-content:space-between;color:var(--blue);min-height:28px;font-size:13px}
+#dictationKeys {font:12px system-ui;color:#444;direction:ltr}
+#dictationPanel {width:min(440px,94vw);max-height:92vh;overflow:auto}
+#dictationPanel label {margin:16px 0 6px}
+#dictationPanel p {color:#606060;font-size:13px;margin:6px 0}
+#dictationPanel .keypair {@apply flex items-center gap-2.5 mt-2 font-sans;}
+#dictationPanel .keypair select {min-width:0}
+#dKey {max-width:100px}
+#dError {color:var(--red)}
+#dictationPanel .row {margin-top:20px;flex-wrap:wrap}
+
+/* Keep native keyboard, label and form semantics. */
+body {
+  --field-line: #d7dbe2;
+  --field-shadow: 0 1px 2px #1721390a;
+  --ring: 0 0 0 3px #0b53f51f;
+}
+dialog { padding: clamp(16px,4vw,25px); border-radius: 18px; }
+dialog::backdrop { background: rgb(18 24 38 / 32%); }
+dialog button { min-height:40px; border-radius:10px; }
+dialog .row button:not(.black), #speechSetup {
+  background:white; border:1px solid var(--field-line); box-shadow:var(--field-shadow);
+}
+dialog .row button:not(.black):hover:enabled,#speechSetup:hover:enabled { background:#f6f7fa; }
+#speechDialog label:not(:has(input[type=checkbox])) {
+  @apply grid; grid-template-columns: minmax(84px, 23%) minmax(0,1fr);
+}
+#speechDialog p,#dictationPanel p { font-size:13px; color:#606774; line-height:1.9; }
+#speechDialog #speechStatus { color:var(--ink); overflow-wrap:anywhere; }
+#speechDialog form { display:inline-block; margin-inline-start:8px; }
+#speechDialog .row { margin-top:16px; }
+#speechDialog textarea { min-height:110px; line-height:1.9; }
+#speechReference::file-selector-button {
+  background:#f1f3f6; color:var(--ink); border:0; border-radius:6px; cursor:pointer;
+  font:inherit; height:30px; padding-inline:10px; margin-inline-end:10px;
+}
+select, dialog input:not([type=checkbox]), #speechDialog textarea {
+  @apply min-w-0 w-full min-h-10;
+  background-color:white; border:1px solid var(--field-line); border-radius:10px;
+  box-shadow:var(--field-shadow); font-size:14px; padding-inline:12px;
+}
+select,dialog input:not([type=checkbox]) { height:42px; }
+#speechReference { padding:5px; }
+select { @apply cursor-pointer text-ellipsis; }
+#aacMinutes { width:128px; }
+#aacOptions { flex-wrap:wrap; }
+select:enabled:hover,dialog input:not([type=checkbox]):hover {border-color:#aab1be}
+select:focus-visible, dialog input:focus-visible, #speechText:focus-visible,
+body input[type=checkbox]:focus-visible {
+  outline:2px solid var(--blue); outline-offset:2px; box-shadow:var(--ring);
+}
+body input[type=checkbox] {
+  @apply appearance-none p-0 m-0; width:17px; height:17px;
+  @apply flex-none; border-radius:5px; border:1px solid #aeb5c0; display:grid;
+  place-items:center; box-shadow:var(--field-shadow); cursor:pointer; background:white;
+}
+body input[type=checkbox]:checked { background:var(--blue); border-color:var(--blue); }
+body input[type=checkbox]:checked::after {
+  content:""; width:4px; height:8px; border:solid white; border-width:0 2px 2px 0;
+  transform:translateY(-1px) rotate(45deg);
+}
+body input[type=checkbox]:disabled { opacity:.5; cursor:default; }
+#dictationEnabled,#dictationPanel input[type=checkbox] {
+  width:36px; height:21px; border:0; border-radius:20px; background:#c7ccd5;
+  display:flex; align-items:center; justify-content:flex-start; padding:3px; direction:ltr;
+}
+#dictationEnabled:checked,#dictationPanel input[type=checkbox]:checked { background:var(--blue); }
+#dictationEnabled::after,#dictationPanel input[type=checkbox]::after {
+  content:""; width:15px; height:15px; background:white; border:none; border-radius:50%;
+  box-shadow:0 1px 3px #0003; transform:none;
+}
+#dictationEnabled:checked::after,#dictationPanel input[type=checkbox]:checked::after {transform:translateX(15px)}
+.dictation-toggle label,#dictationPanel label:has(input) {
+  @apply flex-row-reverse justify-between min-h-8;
+}
+#dictationPanel label:has(input) { margin:8px 0 0; padding-block:6px; }
+#dictationPanel label[for=dDelay] { border-top:1px solid var(--line); padding-top:14px; }
+#dictationKeys {
+  border:1px solid var(--line); border-bottom-width:2px; color:#505967;
+  background:#fafafa; border-radius:6px; padding:4px 6px; font-size:11px;
+}
+#dictationOpen { flex-direction:row-reverse; border-radius:6px; }
+#dictationOpen:hover:enabled { background:transparent; text-decoration:underline; }
+#dError:not(:empty) { margin-top:12px; }
+@supports (appearance:base-select) {
+  select, select::picker(select) { appearance:base-select; }
+  select { align-items:center; padding-block:0; gap:8px; }
+  select::picker-icon { content:""; width:6px; height:6px; flex:none; border:solid #697281;
+    border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
+  select:open::picker-icon { transform:translateY(2px) rotate(225deg); }
+  select::picker(select) {
+    background:white; color:var(--ink); padding:4px; margin-block:4px;
+    border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 24px #1721391c;
+    max-height:min(320px,45vh); overflow:auto; font:inherit;
+  }
+  option { padding:8px 10px; min-height:36px; border-radius:7px; cursor:pointer; gap:10px; }
+  option:checked { color:#1048bb; background:#eef4ff; }
+  option:hover,option:focus-visible { background:#f1f3f6; }
+  option::checkmark { order:1; margin-inline-start:auto; color:var(--blue); }
+}
+@media (max-width:480px) {
+  #speechDialog label:not(:has(input[type=checkbox])) {grid-template-columns:1fr;gap:4px}
+  #speechDialog .row { flex-wrap:wrap; }
+  #dictationPanel .keypair { gap:5px; }
+  #dictationPanel .keypair select { padding-inline:7px; font-size:13px; }
+}
+@media (forced-colors:active) {
+  body input[type=checkbox],#dictationEnabled,#dictationPanel input[type=checkbox] {appearance:auto}
+  body input[type=checkbox]::after,#dictationEnabled::after,#dictationPanel input[type=checkbox]::after {display:none}
+}
