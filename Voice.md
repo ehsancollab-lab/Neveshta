@@ -56,7 +56,7 @@ $gpu="$env:LOCALAPPDATA\NeveshtaVoice\studio-cuda\Scripts\python.exe"
 & $gpu -c "import torch; print(torch.cuda.is_available(), torch.__version__)"
 & $gpu .\voice\voice.py tts --model studio --device cuda --text "سلام." --reference my-voice.wav --consent --output gpu.wav
 ```
-A working CUDA device does not mean faster synthesis. On a 4 GB GTX 1650 Ti, Studio used about 3.4 GB of VRAM and was slower than the CPU. Measure on your hardware before switching.
+When `studio-cuda` exists the desktop app uses it for Studio and retries on the CPU if GPU synthesis fails. Speed depends on free GPU memory. On a 4 GB GTX 1650 Ti, Studio peaked at about 3.4 GB of VRAM and was about four times faster than the CPU on an idle machine, but slower than the CPU while another heavy job was running. Use `--device cpu` in that case.
 
 ## Daily commands
 Run from the installed app directory, with `$fast` and `$studio` set to each environment's `Scripts\python.exe`.

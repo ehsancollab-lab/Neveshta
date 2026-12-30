@@ -43,6 +43,11 @@ func voiceHandler(w http.ResponseWriter, r *http.Request) {
  dir,err:=os.Executable();if err!=nil {http.Error(w,"Cannot locate install",500);return}
  script:=filepath.Join(filepath.Dir(dir),"voice","voice.py")
  python:=filepath.Join(os.Getenv("LOCALAPPDATA"),"NeveshtaVoice",request.Model,"Scripts","python.exe")
+ gpu:=false
+ if request.Model=="studio" {
+  cuda:=filepath.Join(os.Getenv("LOCALAPPDATA"),"NeveshtaVoice","studio-cuda","Scripts","python.exe")
+  if _,err=os.Stat(cuda);err==nil {python,gpu=cuda,true}
+ }
  if _,err=os.Stat(python);err!=nil {http.Error(w,"Install the selected model using voice/setup.ps1 first",503);return}
  temp,err:=os.MkdirTemp("","neveshta-voice-");if err!=nil {http.Error(w,"Cannot create temp directory",500);return};defer os.RemoveAll(temp)
  if request.Format=="" {request.Format="wav"}
@@ -58,8 +63,10 @@ func voiceHandler(w http.ResponseWriter, r *http.Request) {
   if err=os.WriteFile(ref,decoded,0600);err!=nil {http.Error(w,"Cannot stage reference",500);return}
   args=append(args,"--reference",ref,"--consent","--emotion",fmt.Sprint(request.Emotion))
  }
- cmd:=exec.CommandContext(ctx,python,args...)
- if err=cmd.Run();err!=nil {http.Error(w,"Speech generation failed; check model installation",500);return}
+ err=exec.CommandContext(ctx,python,args...).Run()
+ // A busy or small GPU can run out of memory; the same environment also runs on the CPU.
+ if err!=nil && gpu && ctx.Err()==nil {err=exec.CommandContext(ctx,python,append(args,"--device","cpu")...).Run()}
+ if err!=nil {http.Error(w,"Speech generation failed; check model installation",500);return}
  f,err:=os.Open(output);if err!=nil {http.Error(w,"Output unavailable",500);return};defer f.Close()
  if request.Format=="mp3" {w.Header().Set("Content-Type","audio/mpeg")} else {w.Header().Set("Content-Type","audio/wav")};w.Header().Set("Cache-Control","no-store");io.Copy(w,f)
 }
