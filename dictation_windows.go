@@ -63,12 +63,12 @@ func dictationInsert(w http.ResponseWriter,r *http.Request) {
  type keyboardInput struct{Type uint32; Pad uint32; VK,Scan uint16; Flags,Time uint32; Pad2 uint32; Extra uintptr; Tail uint64}
  if unsafe.Sizeof(keyboardInput{})!=40 {http.Error(w,"Unsupported architecture",500);return}
  focused:=func()bool{return ui("GetForegroundWindow")==target}
- send:=func(units []uint16)bool{
-  events:=make([]keyboardInput,0,len(units)*2)
-  for _,c:=range units{events=append(events,keyboardInput{Type:1,Scan:c,Flags:4},keyboardInput{Type:1,Scan:c,Flags:6})}
-  return ui("SendInput",uintptr(len(events)),uintptr(unsafe.Pointer(&events[0])),unsafe.Sizeof(events[0]))==uintptr(len(events))
+ send:=func(unit uint16,keyUp bool)bool{
+  event:=keyboardInput{Type:1,Scan:unit,Flags:4}
+  if keyUp {event.Flags=6}
+  return ui("SendInput",1,uintptr(unsafe.Pointer(&event)),unsafe.Sizeof(event))==1
  }
- switch typeText(req.Text,focused,send,func(){time.Sleep(5*time.Millisecond)}) {
+ switch typeText(req.Text,focused,send,func(){time.Sleep(20*time.Millisecond)}) {
  case errFocusChanged: http.Error(w,"Focus changed; the text may be partially inserted",409);return
  case errInputBlocked: http.Error(w,"Windows blocked or partially inserted text; check your document",409);return
  }
