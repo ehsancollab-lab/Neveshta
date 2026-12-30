@@ -607,6 +607,7 @@ async function read(path) {
   const r = await fetch(path);
   if (!r.ok) throw Error(path);
   const data = await r.arrayBuffer();
+  if (!data.byteLength) throw Error("Empty local asset: " + path);
   return new Uint8Array(data)[0] === 31
     ? new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
     : data;
@@ -626,8 +627,8 @@ async function init() {
           : 1;
   const [wasm, vad, model, mt] = await Promise.all([
     fast("tinyasr"),
-    read("silero_vad.onnx.gz"),
-    read("fa.tzf.gz"),
+    read("asr/vad"),
+    read("asr/acoustic"),
     threads > 1 ? fast("mt").catch(() => null) : null,
   ]);
   const w = (worker = new Worker("worker.js"));

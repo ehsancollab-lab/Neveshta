@@ -37,3 +37,6 @@ Powered by tiny-ava (Mehdi Allahyari / OncillaAI), https://huggingface.co/mehdi-
 
 ## Release and qualification
 Preview release only after automated installer, CPU TTS and ASR smoke checks pass; GPU and interactive listening remain independent acceptance checks. Experimental implementation. Unit checks cover contracts, not actual inference quality. Required before release: Windows installer, real CPU and CUDA inference, Persian/English mixed text, pronunciation/number handling, long text, cancellation, STT regression, license and listening review. MP3 export, global dictation and agent ASR have implementation candidates but require runtime checks.
+
+### Repeated download prompts on startup
+The desktop recognizer includes fa.tzf.gz and silero_vad.onnx.gz inside Neveshta.exe. If a download manager prompts for these from 127.0.0.1, cancel the prompts. Saving copies in Downloads cannot repair the worker. Use a build with inline ASR endpoints. This leaves download manager settings unchanged. The separate Fast and Studio setup buttons are for text-to-speech.
