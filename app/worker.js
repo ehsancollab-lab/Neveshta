@@ -94,6 +94,7 @@ function create(make, lang) {
 }
 const newSession = lang => create((l, err, n) => x.tinyasr_session_new(M, l, x.tinyasr_clock(), BEAM, 1, err, n), lang);
 let span=0,quiet=0;
+let fileSession = 0;
 function stop() {
   if (!S) return;
   postMessage({ type: "events", ev: JSON.parse(str(x.tinyasr_session_finish(S))) });
@@ -135,7 +136,7 @@ onmessage = async ev => {
       stop();
       const t = performance.now();
       const totalSec = m.x.length / 16000;
-      const f = create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
+      const f = fileSession || create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
       const drain = () => {
         for (let r; (r = x.tinyasr_file_next(f));) {
           postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
@@ -148,6 +149,13 @@ onmessage = async ev => {
         drain();
         postMessage({type:"progress",done:(off+ch.length)/m.x.length});
       }
+      if (m.more) {
+        // Keep the recognizer context across decode windows, including unfinished words.
+        fileSession = f;
+        postMessage({type: "filepart"});
+        return;
+      }
+      fileSession = 0;
       x.tinyasr_file_finish(f);
       drain();
       const lang = str(x.tinyasr_file_lang(f));

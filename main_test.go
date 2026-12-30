@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestEmbeddedSpeechData(t *testing.T) {
@@ -32,5 +33,11 @@ func TestEmbeddedSpeechData(t *testing.T) {
 	}
 	if serveASR(httptest.NewRecorder(), "asr/unknown") {
 		t.Fatal("unexpected route")
+	}
+}
+
+func TestStudioBudget(t *testing.T) {
+	if speechTimeout("studio") != 30*time.Minute || speechTimeout("fast") != 5*time.Minute {
+		t.Fatal("unexpected speech deadline")
 	}
 }

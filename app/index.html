@@ -32,11 +32,19 @@
         </div>
         <section id="files" hidden></section>
         <div id="fileView" hidden>
+          <label id="aacOptions">مدت هر بخش برای فایل AAC
+            <select id="aacMinutes">
+              <option value="1">۱ دقیقه</option>
+              <option value="3" selected>۳ دقیقه</option>
+              <option value="5">۵ دقیقه</option>
+              <option value="10">۱۰ دقیقه</option>
+            </select>
+          </label>
           <button id="pick" disabled>
             <i data-i="file"></i><strong>فایل صوتی رو اینجا رها کن</strong
-            ><span>یا برای انتخاب فایل کلیک کن</span><small dir="ltr">MP3 · WAV · M4A · OGG · WEBM</small>
+            ><span>یا برای انتخاب فایل کلیک کن</span><small dir="ltr">AAC · MP3 · WAV · M4A · OGG · WEBM</small>
           </button>
-          <input hidden id="file" type="file" accept="audio/*,.ogg,.opus,.m4a,.webm,.mp4" />
+          <input hidden id="file" type="file" accept="audio/*,.aac,.adts,.ogg,.opus,.m4a,.webm,.mp4" />
           <div id="progress" hidden>
             <div class="row">
               <i data-i="file"></i><strong dir="auto" id="filename"></strong
@@ -121,6 +129,7 @@
 </dialog>
 <script src="speech.js"></script>
 <script src="icons.js"></script>
+    <script src="aac.js"></script>
     <script src="ui.js"></script>
   </body>
 </html>

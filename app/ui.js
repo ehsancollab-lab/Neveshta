@@ -339,6 +339,7 @@ function sync() {
   mic.disabled = !ready || processing;
   pick.disabled = !ready || !!job;
   pick.hidden = !!job;
+  $("aacOptions").hidden = !!job;
   $("progress").hidden = !job || mode !== "file";
   $("new").disabled = !!job;
   count();
@@ -539,6 +540,7 @@ function finish(msg = "") {
   }
   selected = items.includes(job) ? job : null;
   job = null;
+  aacJob = null;
   processing = live = false;
   active = null;
   label.textContent = "شروع ضبط";
@@ -555,6 +557,11 @@ function cancel() {
   if (!job || mode !== "file") return;
   worker?.terminate();
   ready = false;
+  if (aacJob && result.trim()) {
+    finish("تبدیل لغو شد. متن تا اینجا ذخیره شد.");
+    init().catch(failed);
+    return;
+  }
   if (items.includes(job)) {
     items = items.filter((i) => i !== job);
     save({ id: job.id, kind: "delete" });
@@ -593,7 +600,37 @@ function render(ev) {
   }
   paint();
 }
-let lengthSec = 0;
+let lengthSec = 0, aacJob = null;
+async function decodePart(blob, token) {
+  const bytes = await blob.arrayBuffer();
+  if (job !== token) return;
+  const a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
+  if (job !== token) return;
+  if (!aacJob) lengthSec = a.duration;
+  const x = a.getChannelData(0).slice();
+  for (let c = 1; c < a.numberOfChannels; c++) {
+    const ch = a.getChannelData(c);
+    for (let i = 0; i < x.length; i++) x[i] += ch[i];
+  }
+  if (a.numberOfChannels > 1) for (let i = 0; i < x.length; i++) x[i] /= a.numberOfChannels;
+  const more = !!aacJob && aacJob.index + 1 < aacJob.parts.length;
+  worker.postMessage({ type: "file", file: "fa", lang: "fa", x, more }, [x.buffer]);
+}
+async function nextAAC(token) {
+  const {blob, parts, index} = aacJob;
+  const part = parts[index];
+  $("filename").textContent = "بخش " + fa(index + 1) + " از " + fa(parts.length) + " · " + blob.name;
+  progress(Math.floor(100 * part.from / lengthSec), lengthSec);
+  try {
+    await decodePart(blob.slice(part.start, part.end), token);
+  } catch {
+    if (job !== token) return;
+    worker.terminate();
+    ready = false;
+    finish("خواندن بخش " + fa(index + 1) + " ممکن نشد. متن قبلی حفظ شده است.");
+    init().catch(failed);
+  }
+}
 function failed(e) {
   console.error(e);
   ready = false;
@@ -658,9 +695,18 @@ async function init() {
       case "events":
         if (job) render(m.ev);
         break;
+      case "filepart":
+        if (job && aacJob) {
+          paint(true);
+          aacJob.index++;
+          nextAAC(job);
+        }
+        break;
       case "progress":
         if (job) {
-          const n = Math.min(99, Math.floor(m.done * 100));
+          const part = aacJob?.parts[aacJob.index];
+          const fraction = part ? (part.from + m.done * (part.to - part.from)) / lengthSec : m.done;
+          const n = Math.min(99, Math.floor(fraction * 100));
           if (n > pct) progress(n, lengthSec);
         }
         break;
@@ -687,21 +733,18 @@ async function convert(blob) {
   $("percent").textContent = "";
   $("bar").removeAttribute("value");
   try {
-    const bytes = await blob.arrayBuffer();
-    if (job !== token) return;
-    const a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
-    if (job !== token) return;
-    lengthSec = a.duration;
-    progress(0, lengthSec);
-    const x = a.getChannelData(0).slice();
-    for (let c = 1; c < a.numberOfChannels; c++) {
-      const ch = a.getChannelData(c);
-      for (let i = 0; i < x.length; i++) x[i] += ch[i];
+    if (/\.(aac|adts)$/i.test(blob.name)) {
+      const parts = await indexAAC(blob, 60 * Number($("aacMinutes").value), () => job !== token);
+      if (job !== token) return;
+      lengthSec = parts[parts.length - 1].to;
+      aacJob = {blob, parts, index: 0};
+      await nextAAC(token);
+    } else {
+      await decodePart(blob, token);
+      if (job === token) progress(0, lengthSec);
     }
-    if (a.numberOfChannels > 1) for (let i = 0; i < x.length; i++) x[i] /= a.numberOfChannels;
-    worker.postMessage({ type: "file", file: "fa", lang: "fa", x }, [x.buffer]);
   } catch (e) {
-    if (token === job) finish("صدا خوانده نشد. فایل WAV یا MP3 رو امتحان کن.");
+    if (token === job) finish("صدا خوانده نشد. سالم بودن فایل و قالب آن را بررسی کنید.");
   }
 }
 pick.onclick = () => file.click();
