@@ -176,7 +176,8 @@ func capture(w http.ResponseWriter, r *http.Request) {
 	defer e.drop()
 	mic := openInput(e, 1)
 	defer mic.close()
-	sys := openInput(e, 0)
+	var sys *input
+	if r.URL.Query().Get("mic") != "1" {sys = openInput(e, 0)} else if mic == nil { w.WriteHeader(503); return }
 	defer sys.close()
 	if mic == nil && sys == nil {
 		w.WriteHeader(503)

@@ -1,9 +1,9 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
-Name "Neveshta"
-OutFile "..\out\Neveshta-Setup-3.0.1-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Neveshta"
+Name "Neveshta Voice (community fork)"
+OutFile "..\out\Neveshta-Voice-Setup-3.1.0-preview-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\NeveshtaVoice"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
 !define MUI_ICON "..\brand\neveshta.ico"
@@ -16,23 +16,18 @@ SetCompressor /SOLID zlib
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "3.0.1.0"
+VIProductVersion "3.1.0.0"
 VIAddVersionKey "ProductName" "Neveshta"
 VIAddVersionKey "FileDescription" "Neveshta Setup"
-VIAddVersionKey "FileVersion" "3.0.1"
+VIAddVersionKey "FileVersion" "3.1.0"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
-!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TranscriptApp"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NeveshtaVoice"
 Function .onInit
  ${IfNot} ${RunningX64}
  MessageBox MB_OK "Neveshta requires 64-bit Windows."
  Abort
  ${EndIf}
  SetRegView 64
- ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
- StrCmp $0 "$LOCALAPPDATA\Programs\Neveshte" 0 +2
- StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Neveshte"
- StrCmp $0 "$LOCALAPPDATA\Programs\Transcript App" 0 +2
- StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Transcript App"
 FunctionEnd
 Section
  SetShellVarContext current
@@ -40,28 +35,21 @@ Section
  File "..\out\Neveshta.exe"
  File "..\brand\neveshta.ico"
  File "..\Guide.txt"
+ File "..\Voice.md"
+ SetOutPath "$INSTDIR\voice"
+ File "..\voice\*.py"
+ File "..\voice\*.txt"
+ File "..\voice\setup.ps1"
+ SetOutPath "$INSTDIR"
  File /oname=LICENSE.txt "..\LICENSE"
  File "..\licenses\*.txt"
  File "..\out\Source.zip"
  WriteUninstaller "$INSTDIR\Uninstall.exe"
- StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Transcript App" 0 fresh
- Delete "$DESKTOP\Transcript App.lnk"
- Delete "$SMPROGRAMS\Transcript App.lnk"
- Delete "$INSTDIR\Transcript.exe"
- Delete "$INSTDIR\app.ico"
- fresh:
- StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Neveshte" 0 +5
- Delete "$DESKTOP\نوشته.lnk"
- Delete "$SMPROGRAMS\نوشته.lnk"
- Delete "$INSTDIR\Neveshte.exe"
- Delete "$INSTDIR\neveshte.ico"
- Delete "$DESKTOP\نوشتا.lnk"
- Delete "$SMPROGRAMS\نوشتا.lnk"
- CreateShortcut "$DESKTOP\Neveshta.lnk" "$INSTDIR\Neveshta.exe" "" "$INSTDIR\neveshta.ico"
- CreateShortcut "$SMPROGRAMS\Neveshta.lnk" "$INSTDIR\Neveshta.exe" "" "$INSTDIR\neveshta.ico"
+ CreateShortcut "$DESKTOP\Neveshta Voice.lnk" "$INSTDIR\Neveshta.exe" "" "$INSTDIR\neveshta.ico"
+ CreateShortcut "$SMPROGRAMS\Neveshta Voice.lnk" "$INSTDIR\Neveshta.exe" "" "$INSTDIR\neveshta.ico"
  SetRegView 64
- WriteRegStr HKCU "${KEY}" "DisplayName" "Neveshta"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "3.0.1"
+ WriteRegStr HKCU "${KEY}" "DisplayName" "Neveshta Voice (community fork)"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "3.1.0"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\neveshta.ico"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
@@ -71,11 +59,21 @@ SectionEnd
 Section "Uninstall"
  SetShellVarContext current
  SetRegView 64
- Delete "$DESKTOP\Neveshta.lnk"
- Delete "$SMPROGRAMS\Neveshta.lnk"
+ Delete "$DESKTOP\Neveshta Voice.lnk"
+ Delete "$SMPROGRAMS\Neveshta Voice.lnk"
  Delete "$INSTDIR\Neveshta.exe"
  Delete "$INSTDIR\neveshta.ico"
  Delete "$INSTDIR\Guide.txt"
+ Delete "$INSTDIR\Voice.md"
+ Delete "$INSTDIR\voice\engine.py"
+ Delete "$INSTDIR\voice\asr.py"
+ Delete "$INSTDIR\voice\voice.py"
+ Delete "$INSTDIR\voice\test_voice.py"
+ Delete "$INSTDIR\voice\test_integration.py"
+ Delete "$INSTDIR\voice\requirements-fast.txt"
+ Delete "$INSTDIR\voice\requirements-studio.txt"
+ Delete "$INSTDIR\voice\setup.ps1"
+ RMDir "$INSTDIR\voice"
  Delete "$INSTDIR\Source.zip"
  Delete "$INSTDIR\LICENSE.txt"
  Delete "$INSTDIR\OFL.txt"
