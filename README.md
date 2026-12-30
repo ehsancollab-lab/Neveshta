@@ -1,6 +1,8 @@
 # Community fork — experimental Voice extension
 
-This unofficial fork adds local TTS; see [Voice setup and agent usage](Voice.md). The upstream installer link below is unchanged and **does not contain these extensions**. No qualified fork installer has been published yet.
+This unofficial fork adds local TTS; see [Voice setup and agent usage](Voice.md). The upstream installer link below is unchanged and **does not contain these extensions**. Find the experimental Windows builds in [fork releases](https://github.com/hamedtkd/Neveshta/releases).
+
+برای تبدیل ضبط‌های طولانی تلگرام، «آپلود فایل» را باز کنید و مدت هر بخش AAC را انتخاب کنید. فایل اصلی تغییر نمی‌کند و متن بخش‌ها پشت سر هم ذخیره می‌شود. این قابلیت برای فایل‌های AAC با ساختار ADTS است.
 
 <div align="center">
   <img src="docs/social-preview.png" width="100%" alt="Neveshta — Offline Persian speech-to-text for Windows">

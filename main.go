@@ -17,6 +17,30 @@ import (
 //go:embed app/*
 var files embed.FS
 
+// Serve embedded ASR data without archive filenames. Download managers
+// can intercept even loopback .gz requests and return an empty response.
+func serveASR(w http.ResponseWriter, path string) bool {
+	var file string
+	switch path {
+	case "asr/acoustic":
+		file = "app/fa.tzf.gz"
+	case "asr/vad":
+		file = "app/silero_vad.onnx.gz"
+	default:
+		return false
+	}
+	data, err := files.ReadFile(file)
+	if err != nil {
+		http.Error(w, "Missing embedded ASR data", http.StatusInternalServerError)
+		return true
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(data)
+	return true
+}
+
 func main() {
 	root, _ := fs.Sub(files, "app")
 	if len(os.Args) == 2 && os.Args[1] == "--extract" {
@@ -79,6 +103,9 @@ func main() {
         }
         if r.Method != "GET" {
 			http.NotFound(w, r)
+			return
+		}
+		if serveASR(w, strings.TrimPrefix(r.URL.Path, path)) {
 			return
 		}
 		if r.URL.Path == path+"alive" {

@@ -5,7 +5,7 @@ $env:GOARCH = 'amd64'
 New-Item -ItemType Directory -Force out | Out-Null
 go build -buildvcs=false -trimpath -ldflags="-H windowsgui -s -w" -o out/Neveshta.exe .
 if ($LASTEXITCODE) {throw 'Build failed'}
-tar.exe -a -cf out/Source.zip --exclude=__pycache__ app brand docs installer licenses third_party main.go voice_windows.go dictation_windows.go restore-assets.ps1 voice Voice.md widget.go history.go capture_windows.go mini_windows.go go.mod icon_windows_amd64.syso build.ps1 README.md BRAND.md BUILD.md RELEASE.md LICENSE Guide.txt
+tar.exe -a -cf out/Source.zip --exclude=__pycache__ app brand docs installer licenses third_party tests main_test.go main.go voice_windows.go dictation_windows.go typing.go typing_test.go restore-assets.ps1 voice Voice.md widget.go history.go capture_windows.go mini_windows.go go.mod icon_windows_amd64.syso build.ps1 README.md BRAND.md BUILD.md RELEASE.md LICENSE Guide.txt
 if ($LASTEXITCODE) {throw 'Source archive failed'}
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
 if (!(Test-Path $compiler)) {$compiler = 'makensis.exe'}

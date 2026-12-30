@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_preview:
+        description: Publish Preview 2 after local installer qualification
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 env:
@@ -22,6 +28,8 @@ jobs:
           go-version: '1.23.5'
       - name: Dependencies
         run: python -m pip install -r voice/requirements-fast.txt
+      - name: AAC frame and bounded-read checks
+        run: node --test tests/aac.test.cjs
       - name: Python contract checks
         run: python -m unittest discover -s voice -v
       - name: Recover pinned ASR assets
@@ -81,7 +89,7 @@ jobs:
           path: studio-smoke.wav
   release:
     needs: [contracts, studio]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'hamedtkd/Neveshta'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview && github.ref == 'refs/heads/main' && github.repository == 'hamedtkd/Neveshta'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -98,5 +106,5 @@ jobs:
           if (!$setup) {throw "Missing installer"}
           $checksum = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$checksum  $($setup.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
-          gh release create v3.1.0-preview.1 "$($setup.FullName)" SHA256SUMS.txt --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --title "Neveshta Voice 3.1.0 Preview 1" --notes "Unofficial community fork. Windows installer and CPU speech/ASR smoke tests passed. First use needs Python 3.11 and explicit model setup. GPU, subjective voice quality and interactive Windows hotkey remain unqualified. Unsigned installer: verify SHA-256."
+          gh release create v3.1.0-preview.2 "$($setup.FullName)" SHA256SUMS.txt --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --title "Neveshta Voice 3.1.0 Preview 2" --notes "Unofficial Windows x64 fork. Adds bounded ADTS AAC transcription, fixes repeated localhost archive prompts, and fixes global dictation corrupting text in Windows 11 Notepad. Verify SHA256SUMS.txt before installing the unsigned EXE. Install Python 3.11 x64 and run the Fast or Studio setup as described in Voice.md for speech synthesis. GPU compatibility, cross-app hotkeys and listening quality depend on your setup. The AAC window selector applies to raw ADTS streams only."
           if ($LASTEXITCODE) {throw "Release failed"}
