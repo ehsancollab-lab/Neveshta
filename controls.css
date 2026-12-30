@@ -113,3 +113,25 @@ body input[type=checkbox]:disabled { opacity:.5; cursor:default; }
   body input[type=checkbox],#dictationEnabled,#dictationPanel input[type=checkbox] {appearance:auto}
   body input[type=checkbox]::after,#dictationEnabled::after,#dictationPanel input[type=checkbox]::after {display:none}
 }
+
+dialog[open] {
+  margin:auto; max-height: min(90dvh, 860px); overflow:auto;
+  overscroll-behavior:contain; box-shadow:0 20px 65px #0f172a26,0 3px 8px #0f172a0a;
+}
+dialog h2 {padding-inline-end:36px; overflow-wrap:anywhere; line-height:1.6}
+dialog .modal-close,#about .modal-close {
+  position:absolute; inset-inline-end:14px; top:14px; margin:0;
+  width:30px; min-height:30px; padding:0; border-radius:8px;
+  background:#ffffffec; color:#525866; font:22px/1 system-ui;
+}
+dialog .modal-close:enabled:hover,#about .modal-close:enabled:hover {background:#edf0f5;color:#111}
+dialog .row {flex-wrap:wrap}
+dialog #speechClose {display:inline-flex;margin-inline-start:8px}
+dialog .row button.danger {background:#be2432;color:white}
+dialog .row button.danger:hover:enabled {background:#a51d29}
+@media (prefers-reduced-motion:no-preference) {
+  dialog[open] {animation:modal-in 145ms ease-out}
+  dialog[open]::backdrop {animation:shade-in 145ms ease-out}
+  @keyframes modal-in {from {opacity:0;transform:translateY(5px) scale(.985)}}
+  @keyframes shade-in {from {opacity:0}}
+}

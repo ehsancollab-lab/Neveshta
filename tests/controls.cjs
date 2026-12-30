@@ -21,7 +21,7 @@ const dictationPost=async(_,v)=>v.Read?Response.json({Enabled:false,Mods:6,Key:3
 `;
 const test = `
 setTimeout(async()=>{
- const check=(ok,name)=>{if(!ok)throw Error(name)};
+ const check=(ok,name)=>{if(!ok){document.body.dataset.failure=name;throw Error(name)}};
  check(dToggle.offsetWidth===36 && dToggle.offsetHeight===21,"switch");
  dToggle.checked=true; await dToggle.onchange();
  check(prefs.Enabled,"enable");
@@ -32,14 +32,31 @@ setTimeout(async()=>{
  check(!dPanel.open && prefs.Hold && shortcut(prefs)==="Ctrl + Shift + F1","hold");
  $("dictationOpen").click(); $("dReset").click(); await $("dSave").onclick();
  check(!prefs.Hold && prefs.Key===32,"reset");
- $("speechDialog").showModal(); $("speechReferenceRow").hidden=false;
+ $("speechOpen").focus(); $("speechOpen").click();
+ check(document.activeElement===$("speechText"),"initial focus");
+ const close=$("speechDialog").querySelector(".modal-close");
+ close.focus();
+ close.dispatchEvent(new KeyboardEvent("keydown",{key:"Tab",bubbles:true,cancelable:true}));
+ check(document.activeElement===$("speechModel"),"tab wrap");
+ close.click();
+ check(!$("speechDialog").open && document.activeElement===$("speechOpen"),"focus restore");
+ $("speechOpen").click();
+ $("speechText").value="سلام";
+ window.fetch=()=>new Promise(()=>{});
+ $("speechGenerate").click(); $("speechClose").click();
+ check($("stopSpeech").open,"confirm pending work");
+ $("keepSpeech").click();
+ check($("speechDialog").open && !$("stopSpeech").open,"continue");
+ $("speechReferenceRow").hidden=false;
  check($("speechConsent").offsetWidth===17,"consent");
  check($("speechModel").offsetHeight===42,"select");
+ $("speechClose").click(); $("abortSpeech").click();
+ check(!$("speechDialog").open && !$("stopSpeech").open,"confirmed close");
  document.body.dataset.result="pass";
 },50);
 `;
-fs.writeFileSync(file,html+"<style>"+read("style.css")+read("controls.css")+"</style><script>"+stub+script+test+"</script>");
+fs.writeFileSync(file,html+"<style>"+read("style.css")+read("controls.css")+"</style><script>"+read("dialogs.js")+"\n"+read("speech.js")+"\n"+stub+script+test+"</script>");
 const run=spawnSync(chrome,["--headless","--disable-gpu","--no-first-run","--user-data-dir="+path.join(dir,"profile"),"--virtual-time-budget=2000","--dump-dom",pathToFileURL(file).href],{encoding:"utf8",timeout:45000});
 assert.equal(run.status,0,String(run.error||run.stderr));
-assert(run.stdout.includes('data-result="pass"'),run.stderr);
+assert(run.stdout.includes('data-result="pass"'),run.stdout.match(/data-failure="[^"]+"/)?.[0] || run.stderr);
 console.log("PASS compiled controls, conflict, hold, reset and speech form");

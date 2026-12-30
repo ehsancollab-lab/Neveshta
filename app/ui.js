@@ -190,6 +190,7 @@ function openMenu(i, b) {
   const action = (k, t, fn) =>
     button(menu, k, t, () => {
       menu.hidden = true;
+      b.focus({preventScroll:true});
       fn();
     });
   action("pin", i.pinned ? "برداشتن سنجاق" : "سنجاق کردن", () => {
@@ -296,7 +297,8 @@ function dialog(type, i) {
     sync();
   };
   box.showModal();
-  if (!name.hidden) name.select();
+  if (del) $("no").focus();
+  else if (!name.hidden) {name.focus();name.select();}
 }
 
 function count() {
