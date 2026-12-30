@@ -1,0 +1,5 @@
+chatterbox-tts
+huggingface_hub
+safetensors
+num2fawords
+imageio-ffmpeg>=0.5,<1

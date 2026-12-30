@@ -215,8 +215,11 @@ func widget() {
 		return
 	}
 	ui("SetTimer", win, 1, 125, 0)
+	hotkeyOK := registerDictationHotkey()
+	if hotkeyOK { defer unregisterDictationHotkey() }
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
+		if msg.msg == 0x312 && msg.wp == 89 { toggleDictation(); continue }
 		ui("TranslateMessage", uintptr(unsafe.Pointer(&msg)))
 		ui("DispatchMessageW", uintptr(unsafe.Pointer(&msg)))
 	}

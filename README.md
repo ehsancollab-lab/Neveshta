@@ -1,3 +1,7 @@
+# Community fork — experimental Voice extension
+
+This unofficial fork adds local TTS; see [Voice setup and agent usage](Voice.md). The upstream installer link below is unchanged and **does not contain these extensions**. No qualified fork installer has been published yet.
+
 <div align="center">
   <img src="docs/social-preview.png" width="100%" alt="Neveshta — Offline Persian speech-to-text for Windows">
   <h1>Neveshta</h1>

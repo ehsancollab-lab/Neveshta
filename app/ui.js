@@ -449,6 +449,12 @@ document.onvisibilitychange = () => {
   widget();
   if (!document.hidden) wave();
 };
+let dictating = false;
+const dictationPost=(method,body={})=>post("dictation/"+method,body,"dictation");
+$("dictationEnabled").onchange=async()=>{
+  try {const response=await dictationPost("settings",{enabled:$("dictationEnabled").checked}); if(!response.ok)throw Error();}
+  catch { $("dictationEnabled").checked=false; say("فعال‌سازی تایپ صوتی ناموفق بود."); }
+};
 async function events() {
   try {
     const r = await fetch("alive");
@@ -456,6 +462,12 @@ async function events() {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (value.includes(2)) {
+        if (ready && !job && !document.querySelector("dialog[open]") && $("dictationEnabled").checked) {
+          dictating=true; mic.click();
+        } else dictationPost("cancel").catch(()=>{});
+      }
+      if (value.includes(3) && dictating && active) mic.click();
       if (value.includes(1) && job) {
         if (mode === "file") cancel();
         else if (active) mic.click();
@@ -519,6 +531,12 @@ function finish(msg = "") {
   clearTimeout(paintTimer);
   clearInterval(timer);
   paint(true);
+  if (dictating) {
+    dictating=false;
+    const text=out.value.trim();
+    const action=text && !msg && !notice ? dictationPost("insert",{text}) : dictationPost("cancel");
+    action.then(r=>{if(!r.ok)say("درج خودکار انجام نشد؛ متن را کپی کنید.");}).catch(()=>say("درج خودکار انجام نشد؛ متن را کپی کنید."));
+  }
   selected = items.includes(job) ? job : null;
   job = null;
   processing = live = false;
@@ -735,7 +753,7 @@ mic.onclick = async () => {
   mic.classList.add("on");
   $("source").textContent = "اتصال به دستگاه‌های صدا…";
   try {
-    const r = await fetch("listen", {
+    const r = await fetch(dictating ? "listen?mic=1" : "listen", {
       method: "POST",
       headers: { "X-Transcript": "record" },
       signal: controller.signal,

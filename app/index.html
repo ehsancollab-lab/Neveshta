@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
-    نوشتا</title
+    نوشتا Voice · فورک</title
   ><link rel="icon" href="icon-blue.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
   <body>
@@ -11,7 +11,7 @@
         ><button id="panel" title="باز و بسته کردن نوار کناری"><i data-i="panel"></i></button>
       </header>
       <button id="new" title="تبدیل جدید" class="black"><i data-i="plus"></i><span>تبدیل جدید</span></button>
-      <nav id="list"></nav>
+      <button id="speechOpen">تبدیل متن به صدا</button><label class="dictation-toggle"><input id="dictationEnabled" type="checkbox"> تایپ صوتی سراسری (Ctrl+Shift+Space)</label><nav id="list"></nav>
       <button class="bottom" title="درباره نرم افزار">
         <i data-i="disk"></i><span>درباره نرم افزار</span>
       </button>
@@ -82,7 +82,7 @@
     <dialog id="about" aria-label="دربارهٔ نوشتا">
       <img src="wordmark-blue.svg" alt="نوشتا" />
       <div>
-        <strong>نوشتا · نسخهٔ ۳٫۰٫۱</strong>
+        <strong>نوشتا Voice · فورک آزمایشی ۳٫۱٫۰</strong>
         <p>
           نوشتا یک نرم افزار تبدیل گفتار فارسی به متن با TinyASR هست که بر اساس نیاز شخصی خودم توسعه داده شد،
           ولی به نظرم رسید که بد نباشه با بقیه هم به اشتراک بذارم که اگر خواستن ازش به صورت غیر تجاری استفاده
@@ -108,7 +108,19 @@
       <div id="choices"></div>
       <div class="row"><button id="restore" class="black" disabled>بازیابی انتخاب‌ها</button><button id="dismiss">بستن</button></div>
     </dialog>
-    <script src="icons.js"></script>
+    <dialog id="speechDialog" aria-label="تبدیل متن به صدا">
+<h2>تبدیل متن به صدا</h2>
+<label>موتور <select id="speechModel"><option value="fast">سریع · Tiny-Ava</option><option value="studio">استودیویی · Chatterbox</option></select></label>
+<textarea id="speechText" maxlength="10000" rows="7" aria-label="متن گویندگی"></textarea>
+<label id="speechVoiceRow">صدا <select id="speechVoice"><option value="mana">مانا</option><option value="parisa">پریسا</option><option value="maya">مایا (انگلیسی)</option></select></label>
+<label id="speechSpeedRow">سرعت <input id="speechSpeed" type="number" dir="ltr" min="0.7" max="1.3" step="0.1" value="1"></label>
+<div id="speechReferenceRow" hidden><label>فایل صدای مرجع WAV <input id="speechReference" type="file" accept=".wav,audio/wav"></label><label><input id="speechConsent" type="checkbox"> مجوز صاحب صدا را دارم</label><label>احساس <select id="speechEmotion"><option value="0.4">رسمی</option><option value="0.55" selected>محاوره‌ای</option><option value="0.65">احساسی</option></select></label></div><label>فرمت <select id="speechFormat"><option value="wav">WAV</option><option value="mp3">MP3</option></select></label><p id="speechStatus" role="status"></p><audio id="speechAudio" controls hidden></audio>
+<div class="row"><button id="speechGenerate" class="black">تولید صدا</button><button id="speechDownload" disabled>ذخیره صدا</button></div>
+<p>نصب اولیه به اینترنت و Python 3.11 نیاز دارد. مدل استودیویی چند گیگابایت فضا نیاز دارد.</p><button id="speechSetup" type="button">نصب مدل انتخابی</button>
+<form method="dialog"><button>بستن</button></form>
+</dialog>
+<script src="speech.js"></script>
+<script src="icons.js"></script>
     <script src="ui.js"></script>
   </body>
 </html>

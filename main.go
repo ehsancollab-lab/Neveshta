@@ -57,7 +57,7 @@ func main() {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		if r.URL.Path == path+"history" && (r.Method == "GET" || (r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "save")) {
 			history(w, r)
 			return
@@ -66,7 +66,18 @@ func main() {
 			capture(w, r)
 			return
 		}
-		if r.Method != "GET" {
+		if r.Method == "POST" && r.URL.Path == path+"voice/setup" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {voiceSetup(w,r);return}
+		if r.Method == "POST" && r.URL.Path == path+"voice" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
+			voiceHandler(w,r); return
+		}
+		if r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "dictation" {
+            switch r.URL.Path {
+            case path+"dictation/settings": dictationSettings(w,r);return
+            case path+"dictation/cancel": dictationCancel(w,r);return
+            case path+"dictation/insert": dictationInsert(w,r);return
+            }
+        }
+        if r.Method != "GET" {
 			http.NotFound(w, r)
 			return
 		}
