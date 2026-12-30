@@ -7,11 +7,12 @@ import (
 )
 
 type State struct {
-	Mode    string
-	Percent int
-	Start   int64
-	Hidden  bool
-	Job     string
+	Mode      string
+	Percent   int
+	Start     int64
+	Hidden    bool
+	Dictating bool
+	Job       string
 }
 
 var state State

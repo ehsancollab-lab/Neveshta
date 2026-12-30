@@ -26,6 +26,13 @@ setTimeout(async()=>{
  dToggle.checked=true; await dToggle.onchange();
  check(prefs.Enabled,"enable");
  $("dictationOpen").click();
+ $("dCapture").click();
+ $("dCapture").dispatchEvent(new KeyboardEvent("keydown",{code:"KeyK",ctrlKey:true,altKey:true,cancelable:true}));
+ check($("dMods").value==="3" && $("dKey").value==="75","capture");
+ $("dCapture").click();
+ $("dCapture").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
+ check(dPanel.open && $("dCapture").getAttribute("aria-pressed")==="false","capture cancel");
+ $("dReset").click();
  $("dKey").value="65"; await $("dSave").onclick();
  check(dPanel.open && $("dError").textContent.includes("اشغال") && prefs.Key===32,"conflict");
  $("dKey").value="112"; $("dHold").checked=true; await $("dSave").onclick();
@@ -47,7 +54,7 @@ setTimeout(async()=>{
  check($("stopSpeech").open,"confirm pending work");
  $("keepSpeech").click();
  check($("speechDialog").open && !$("stopSpeech").open,"continue");
- $("speechReferenceRow").hidden=false;
+ $("speechReferenceRow").hidden=false; $("customVoice").hidden=false;
  check($("speechConsent").offsetWidth===17,"consent");
  check($("speechModel").offsetHeight===42,"select");
  $("speechClose").click(); $("abortSpeech").click();

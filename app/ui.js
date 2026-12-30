@@ -438,14 +438,17 @@ const time = (sec) =>
   [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, Math.floor(sec) % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+let feedback=null;
 function widget() {
   const s = {
     mode: job ? (processing ? "finish" : mode) : "",
     job: job?.id || "",
     start: job?.created || 0,
     percent: pct,
+    dictating,
     hidden: dictating ? !!prefs?.Overlay : document.hidden,
   };
+  if(!job && feedback)Object.assign(s,feedback);
   stateQueue = stateQueue.then(() => post("state", s, "state")).catch(() => {});
 }
 document.onvisibilitychange = () => {
@@ -461,7 +464,8 @@ const reasons={
   busy:"ابتدا ضبط و درج متن را تمام کنید.",
   storage:"ذخیرهٔ تنظیمات روی دیسک انجام نشد.",
   held:"کلید میانبر هنوز پایین بود. بعد از توقف کلیدها را رها کنید.",
-  focus:"پنجرهٔ مقصد تغییر کرد. برای حفظ حریم خصوصی درج متوقف شد.",
+  unverified:"کادر نوشتن در شروع ضبط تأیید نشد. ابتدا داخل کادر متن کلیک کنید.",
+  focus:"پنجره یا کادر مقصد تغییر کرد. برای حفظ حریم خصوصی درج متوقف شد.",
   partial:"فوکوس یا وضعیت کلیدها تغییر کرد. بخشی از متن ممکن است درج شده باشد.",
   blocked:"ویندوز ارسال کلیدها را نپذیرفت. سطح دسترسی برنامهٔ مقصد را بررسی کنید.",
   missing:"مقصد ضبط دیگر در دسترس نیست.",
@@ -498,7 +502,48 @@ function editPrefs(p){
   for(const name of ["Key","Mods","Delay"])$("d"+name).value=p[name];
   for(const name of ["Remember","Overlay","Hold"])$("d"+name).checked=p[name];
   $("dError").textContent="";
+  previewKeys();
 }
+const captureKey=$("dCapture");
+function previewKeys(){
+  const keys=shortcut({Mods:Number($("dMods").value),Key:Number($("dKey").value)});
+  $("dPreview").replaceChildren(...keys.split(" + ").map(key=>{
+    const cap=document.createElement("kbd");
+    cap.textContent=key;
+    return cap;
+  }));
+}
+function endCapture(){
+  captureKey.setAttribute("aria-pressed","false");
+  captureKey.textContent="ثبت با صفحه‌کلید";
+}
+captureKey.onclick=()=>{
+  captureKey.focus();
+  captureKey.setAttribute("aria-pressed","true");
+  captureKey.textContent="میانبر را بزنید · Esc برای لغو";
+};
+captureKey.onblur=endCapture;
+captureKey.onkeydown=e=>{
+  if(captureKey.getAttribute("aria-pressed")!=="true" || e.key==="Tab")return;
+  e.preventDefault();
+  if(e.key==="Escape"){endCapture();return;}
+  if(["Shift","Alt","Control"].includes(e.key))return;
+  const mods=Number(e.altKey)+2*Number(e.ctrlKey)+4*Number(e.shiftKey);
+  const code=e.code;
+  const key=code==="Space"?32:/^F([1-9]|10|11)$/.test(code)?111+Number(code.slice(1)):
+    /^(Key[A-Z]|Digit[0-9])$/.test(code)?code.at(-1).charCodeAt(0):0;
+  if(e.metaKey||!(mods&3)||!key){
+    $("dError").textContent="از Ctrl یا Alt همراه حرف، عدد، فاصله یا F1 تا F11 استفاده کنید.";
+    return;
+  }
+  $("dMods").value=mods;
+  $("dKey").value=key;
+  $("dError").textContent="";
+  endCapture();
+  previewKeys();
+};
+$("dMods").onchange=$("dKey").onchange=previewKeys;
+dPanel.addEventListener("close",endCapture);
 $("dictationOpen").onclick=()=>{editPrefs(prefs);dPanel.showModal();};
 $("dReset").onclick=()=>editPrefs({Key:32,Mods:6,Delay:20,Overlay:true});
 $("dClose").onclick=()=>dPanel.close();
@@ -523,7 +568,12 @@ async function events() {
           dictating=true; mic.click();
         } else dictationPost("cancel").catch(()=>{});
       }
-      if (value.includes(3) && dictating && active) mic.click();
+      if (value.includes(4) && dictating && job) {
+        dictating=false;
+        notice="درج لغو شد.";
+        dictationPost("cancel").catch(()=>{});
+        active?.abort();
+      } else if (value.includes(3) && dictating && active) mic.click();
       if (value.includes(1) && job) {
         if (mode === "file") cancel();
         else if (active) mic.click();
@@ -535,6 +585,7 @@ async function events() {
 events();
 const label = mic.querySelector("span");
 function start(kind, title) {
+  feedback=null;
   supplied = consumed = 0;
   job = obj(kind, title, folder);
   selected = null;
@@ -590,10 +641,22 @@ function finish(msg = "") {
   if (dictating) {
     dictating=false;
     const text=out.value.trim();
-    const action=text && !msg && !notice ? dictationPost("insert",{text}) : dictationPost("cancel");
+    const insert=!!(text && !msg && !notice);
+    const indicator=feedback={job:job.id,hidden:!!prefs?.Overlay,mode:"inserting"};
+    const action=insert ? dictationPost("insert",{text}) : dictationPost("cancel");
     action.then(async r=>{
-      if(!r.ok) say((reasons[(await r.text()).trim()]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
-    }).catch(()=>say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید."));
+      const reason=r.ok?"":(await r.text()).trim();
+      if(feedback!==indicator)return;
+      indicator.mode=r.ok&&insert?"success":"failure";
+      if(!r.ok)say((reasons[reason]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
+    }).catch(()=>{
+      indicator.mode="failure";
+      if(feedback===indicator)say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید.");
+    }).finally(()=>{
+      if(feedback!==indicator)return;
+      widget();
+      setTimeout(()=>{if(feedback===indicator){feedback=null;widget();}},indicator.mode==="success"?1100:3500);
+    });
   }
   selected = items.includes(job) ? job : null;
   job = null;

@@ -71,6 +71,9 @@ func main() {
 			stateLock.Lock()
 			state = State{}
 			stateLock.Unlock()
+			dictation.Lock()
+			dictation.target = 0
+			dictation.Unlock()
 			w.WriteHeader(204)
 			return
 		}
@@ -90,18 +93,32 @@ func main() {
 			capture(w, r)
 			return
 		}
-		if r.Method == "POST" && r.URL.Path == path+"voice/setup" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {voiceSetup(w,r);return}
+		if r.Method == "POST" && r.URL.Path == path+"voice/status" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
+			voiceStatus(w, r)
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == path+"voice/setup" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
+			voiceSetup(w, r)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == path+"voice" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
-			voiceHandler(w,r); return
+			voiceHandler(w, r)
+			return
 		}
 		if r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "dictation" {
-            switch r.URL.Path {
-            case path+"dictation/settings": dictationSettings(w,r);return
-            case path+"dictation/cancel": dictationCancel(w,r);return
-            case path+"dictation/insert": dictationInsert(w,r);return
-            }
-        }
-        if r.Method != "GET" {
+			switch r.URL.Path {
+			case path + "dictation/settings":
+				dictationSettings(w, r)
+				return
+			case path + "dictation/cancel":
+				dictationCancel(w, r)
+				return
+			case path + "dictation/insert":
+				dictationInsert(w, r)
+				return
+			}
+		}
+		if r.Method != "GET" {
 			http.NotFound(w, r)
 			return
 		}

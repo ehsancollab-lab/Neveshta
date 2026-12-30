@@ -22,3 +22,5 @@ The launcher serves the embedded interface over a random loopback address. Windo
 - [TinyASR source snapshot](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b) is included in third_party/tinyasr. The Persian model and four WebAssembly builds come from this revision. The web worker is adapted from its demo. The mt and -r variants correspond to threaded and relaxed SIMD builds.
 - [Silero VAD](licenses/Silero.txt) is MIT licensed. [Dastkhat](licenses/OFL.txt) uses the SIL Open Font License. See [font notices](licenses/THIRD-PARTY-NOTICES.txt).
 - Brand artwork by Ehsan Masoomi. The four original SVG exports are in brand/. To regenerate the Windows icon resource, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico brand/neveshta.ico -o icon_windows_amd64.syso`.
+
+After restoring assets, run go test ./..., ./build.ps1 and node tests/controls.cjs. Run the signed-in desktop acceptance separately. CI does not exercise a real ChatGPT composer.

@@ -16,18 +16,20 @@ for (const panel of document.querySelectorAll("dialog")) {
     return e.target === panel && (e.clientX < r.left || e.clientX >= r.right ||
       e.clientY < r.top || e.clientY >= r.bottom);
   };
-  let pointer = null;
+  let pointer = null, backdrop = false;
   panel.addEventListener("pointerdown", e => {
+    backdrop = false;
     pointer = e.button === 0 && outside(e) ? e.pointerId : null;
   });
   panel.addEventListener("pointercancel", () => {pointer = null;});
   panel.addEventListener("pointerup", e => {
     const match = pointer === e.pointerId && outside(e);
     pointer = null;
-    if (match) {
-      // Wait until click dispatch so the pointer cannot activate the page underneath.
-      panel.addEventListener("click", ev => { if (outside(ev)) dismiss(); }, {once:true});
-    }
+    backdrop = match;
+  });
+  panel.addEventListener("click", e => {
+    if (backdrop && outside(e)) dismiss();
+    backdrop = false;
   });
   panel.addEventListener("keydown", e => {
     if (e.key !== "Tab" || e.defaultPrevented) return;
@@ -39,5 +41,5 @@ for (const panel of document.querySelectorAll("dialog")) {
       (e.shiftKey ? last : first).focus();
     }
   });
-  panel.addEventListener("close", () => {pointer=null; panel.scrollTop=0;});
+  panel.addEventListener("close", () => {pointer=null; backdrop=false; panel.scrollTop=0;});
 }
