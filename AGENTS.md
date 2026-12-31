@@ -20,3 +20,5 @@ CI (`.github/workflows/voice-check.yml`) runs these plus real Fast and Studio in
 - Keep the API on 127.0.0.1 with a bearer token.
 - Never commit tokens, personal audio or transcripts.
 - Dictation must type only into the window that had focus when recording started, and never press Enter or use the clipboard.
+
+Keep focus checks fail-closed. Never read destination text in the dictation engine. Exercise a disposable ChatGPT editor without submitting. Run node tests/controls.cjs after Tailwind compilation.

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -41,6 +42,42 @@ func serveASR(w http.ResponseWriter, path string) bool {
 	return true
 }
 
+// An explicit local QA launch substitutes only the dictation audio source.
+// The HTTP caller cannot select a file. Never fall back to a live microphone
+// on a fixture error. All downstream recognition and focus checks stay active.
+func replayDictation(w http.ResponseWriter, r *http.Request, path string) {
+	const block = 3200 // 50 ms, mono 16 kHz float32
+	const limit = 60 * 20 * block
+	f, err := os.Open(path)
+	if err != nil {
+		http.Error(w, "fixture missing", 400)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit || info.Size() < block || info.Size()%4 != 0 {
+		http.Error(w, "invalid fixture", 400)
+		return
+	}
+	pcm, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil || int64(len(pcm)) != info.Size() {
+		http.Error(w, "fixture changed", 400)
+		return
+	}
+	w.Header().Set("X-Source", "fixture")
+	w.Header().Set("Content-Type", "application/octet-stream")
+	// Flush all audio, padded with silence, then wait for the real stop key.
+	pcm = append(pcm, make([]byte, block*10+(block-len(pcm)%block)%block)...)
+	if _, err = w.Write(pcm); err != nil {
+		return
+	}
+	w.(http.Flusher).Flush()
+	select {
+	case <-r.Context().Done():
+	case <-time.After(90 * time.Second):
+	}
+}
+
 func main() {
 	root, _ := fs.Sub(files, "app")
 	if len(os.Args) == 2 && os.Args[1] == "--extract" {
@@ -71,6 +108,9 @@ func main() {
 			stateLock.Lock()
 			state = State{}
 			stateLock.Unlock()
+			dictation.Lock()
+			dictation.target = 0
+			dictation.Unlock()
 			w.WriteHeader(204)
 			return
 		}
@@ -87,21 +127,39 @@ func main() {
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == path+"listen" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "record" {
-			capture(w, r)
+			if len(os.Args) == 3 && os.Args[1] == "--qa-dictation" && strings.HasSuffix(os.Args[2], ".f32le") && r.URL.Query().Get("mic") == "1" {
+				replayDictation(w, r, os.Args[2])
+			} else {
+				capture(w, r)
+			}
 			return
 		}
-		if r.Method == "POST" && r.URL.Path == path+"voice/setup" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {voiceSetup(w,r);return}
+		if r.Method == "POST" && r.URL.Path == path+"voice/status" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
+			voiceStatus(w, r)
+			return
+		}
+		if r.Method == "POST" && r.URL.Path == path+"voice/setup" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
+			voiceSetup(w, r)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == path+"voice" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {
-			voiceHandler(w,r); return
+			voiceHandler(w, r)
+			return
 		}
 		if r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "dictation" {
-            switch r.URL.Path {
-            case path+"dictation/settings": dictationSettings(w,r);return
-            case path+"dictation/cancel": dictationCancel(w,r);return
-            case path+"dictation/insert": dictationInsert(w,r);return
-            }
-        }
-        if r.Method != "GET" {
+			switch r.URL.Path {
+			case path + "dictation/settings":
+				dictationSettings(w, r)
+				return
+			case path + "dictation/cancel":
+				dictationCancel(w, r)
+				return
+			case path + "dictation/insert":
+				dictationInsert(w, r)
+				return
+			}
+		}
+		if r.Method != "GET" {
 			http.NotFound(w, r)
 			return
 		}

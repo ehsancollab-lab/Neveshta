@@ -190,6 +190,7 @@ function openMenu(i, b) {
   const action = (k, t, fn) =>
     button(menu, k, t, () => {
       menu.hidden = true;
+      b.focus({preventScroll:true});
       fn();
     });
   action("pin", i.pinned ? "برداشتن سنجاق" : "سنجاق کردن", () => {
@@ -296,7 +297,8 @@ function dialog(type, i) {
     sync();
   };
   box.showModal();
-  if (!name.hidden) name.select();
+  if (del) $("no").focus();
+  else if (!name.hidden) {name.focus();name.select();}
 }
 
 function count() {
@@ -436,14 +438,17 @@ const time = (sec) =>
   [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, Math.floor(sec) % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+let feedback=null;
 function widget() {
   const s = {
     mode: job ? (processing ? "finish" : mode) : "",
     job: job?.id || "",
     start: job?.created || 0,
     percent: pct,
-    hidden: document.hidden,
+    dictating,
+    hidden: dictating ? !!prefs?.Overlay : document.hidden,
   };
+  if(!job && feedback)Object.assign(s,feedback);
   stateQueue = stateQueue.then(() => post("state", s, "state")).catch(() => {});
 }
 document.onvisibilitychange = () => {
@@ -452,10 +457,119 @@ document.onvisibilitychange = () => {
 };
 let dictating = false;
 const dictationPost=(method,body={})=>post("dictation/"+method,body,"dictation");
-$("dictationEnabled").onchange=async()=>{
-  try {const response=await dictationPost("settings",{enabled:$("dictationEnabled").checked}); if(!response.ok)throw Error();}
-  catch { $("dictationEnabled").checked=false; say("فعال‌سازی تایپ صوتی ناموفق بود."); }
+let prefs;
+const dToggle=$("dictationEnabled"), dPanel=$("dictationPanel");
+const reasons={
+  conflict:"این میانبر در ویندوز اشغال است. ترکیب دیگری انتخاب کنید.",
+  busy:"ابتدا ضبط و درج متن را تمام کنید.",
+  storage:"ذخیرهٔ تنظیمات روی دیسک انجام نشد.",
+  held:"کلید میانبر هنوز پایین بود. بعد از توقف کلیدها را رها کنید.",
+  unverified:"کادر نوشتن در شروع ضبط تأیید نشد. ابتدا داخل کادر متن کلیک کنید.",
+  focus:"پنجره یا کادر مقصد تغییر کرد. برای حفظ حریم خصوصی درج متوقف شد.",
+  partial:"فوکوس یا وضعیت کلیدها تغییر کرد. بخشی از متن ممکن است درج شده باشد.",
+  blocked:"ویندوز ارسال کلیدها را نپذیرفت. سطح دسترسی برنامهٔ مقصد را بررسی کنید.",
+  missing:"مقصد ضبط دیگر در دسترس نیست.",
+  "Invalid text":"متن برای درج خودکار طولانی است."
 };
+const shortcut=p=>[p.Mods&2?"Ctrl":"",p.Mods&4?"Shift":"",p.Mods&1?"Alt":"",
+  p.Key===32?"Space":p.Key>=112?"F"+(p.Key-111):String.fromCharCode(p.Key)].filter(Boolean).join(" + ");
+function showPrefs(p){
+  prefs=p;
+  dToggle.checked=p.Enabled;
+  $("dictationKeys").textContent=shortcut(p);
+  $("dictationOpen").disabled=dToggle.disabled=false;
+}
+async function configure(p){
+  const r=await dictationPost("settings",p);
+  if(!r.ok)throw Error(reasons[(await r.text()).trim()]||"ارتباط با میانبر ویندوز برقرار نشد.");
+  if(p.Read){
+    const settings=await r.json();
+    if(settings.Warning)say(reasons[settings.Warning]);
+    showPrefs(settings);
+  }else showPrefs(p);
+}
+configure({Read:true}).catch(()=>say("تنظیمات تایپ صوتی در دسترس نیست."));
+dToggle.onchange=async()=>{
+  const Enabled=dToggle.checked;
+  dToggle.checked=prefs.Enabled;
+  dToggle.disabled=$("dictationOpen").disabled=true;
+  try {await configure({...prefs,Enabled});say("");}
+  catch(e){showPrefs(prefs);say(e.message);}
+};
+for(const n of [32,...Array.from({length:10},(_,i)=>48+i),...Array.from({length:26},(_,i)=>65+i),...Array.from({length:11},(_,i)=>112+i)])
+  $("dKey").add(new Option(shortcut({Mods:0,Key:n}),n));
+function editPrefs(p){
+  for(const name of ["Key","Mods","Delay"])$("d"+name).value=p[name];
+  for(const name of ["Remember","Overlay","Hold"])$("d"+name).checked=p[name];
+  $("dError").textContent="";
+  previewKeys();
+}
+const captureKey=$("dCapture");
+function previewKeys(){
+  const keys=shortcut({Mods:Number($("dMods").value),Key:Number($("dKey").value)});
+  $("dPreview").replaceChildren(...keys.split(" + ").map(key=>{
+    const cap=document.createElement("kbd");
+    cap.textContent=key;
+    return cap;
+  }));
+}
+function endCapture(){
+  captureKey.setAttribute("aria-pressed","false");
+  captureKey.textContent="ثبت با صفحه‌کلید";
+}
+captureKey.onclick=()=>{
+  captureKey.focus();
+  captureKey.setAttribute("aria-pressed","true");
+  captureKey.textContent="میانبر را بزنید · Esc برای لغو";
+};
+captureKey.onblur=endCapture;
+captureKey.onkeydown=e=>{
+  if(captureKey.getAttribute("aria-pressed")!=="true" || e.key==="Tab")return;
+  e.preventDefault();
+  if(e.key==="Escape"){$("dError").textContent="";endCapture();return;}
+  if(["Shift","Alt","Control"].includes(e.key))return;
+  const mods=Number(e.altKey)+2*Number(e.ctrlKey)+4*Number(e.shiftKey);
+  const code=e.code;
+  // Some Windows input providers deliver a virtual key but no scan code.
+  // Limit that fallback to the same allowlist as the native hotkey service.
+  const vk=e.keyCode;
+  const fallback=(vk===32 || (vk>=48&&vk<=57) || (vk>=65&&vk<=90) || (vk>=112&&vk<=122))?vk:0;
+  const key=code==="Space"?32:/^F([1-9]|10|11)$/.test(code)?111+Number(code.slice(1)):
+    /^(Key[A-Z]|Digit[0-9])$/.test(code)?code.at(-1).charCodeAt(0):(!code||code==="Unidentified")?fallback:0;
+  if(e.metaKey||!(mods&3)||!key){
+    $("dError").textContent="از Ctrl یا Alt همراه حرف، عدد، فاصله یا F1 تا F11 استفاده کنید.";
+    return;
+  }
+  $("dMods").value=mods;
+  $("dKey").value=key;
+  $("dError").textContent="";
+  endCapture();
+  previewKeys();
+};
+$("dMods").onchange=$("dKey").onchange=()=>{$("dError").textContent="";previewKeys();};
+dPanel.addEventListener("close",endCapture);
+$("dictationOpen").onclick=()=>{editPrefs(prefs);dPanel.showModal();};
+$("dReset").onclick=()=>editPrefs({Key:32,Mods:6,Delay:20,Overlay:true});
+$("dClose").onclick=()=>dPanel.close();
+$("dSave").onclick=async()=>{
+  const next={...prefs};
+  for(const name of ["Key","Mods","Delay"])next[name]=Number($("d"+name).value);
+  for(const name of ["Remember","Overlay","Hold"])next[name]=$("d"+name).checked;
+  $("dSave").disabled=true;
+  try {await configure(next);dPanel.close();say("");}
+  catch(e){$("dError").textContent=e.message;}
+  finally{$("dSave").disabled=false;}
+};
+function cancelDictation(){
+  if(!dictating || !job)return;
+  dictating=false;
+  notice="درج لغو شد.";
+  $("cancelDictation").hidden=true;
+  mic.disabled=true;
+  active?.abort();
+  dictationPost("cancel").catch(()=>say("لغو درج به ویندوز نرسید. برنامه را دوباره باز کنید."));
+}
+$("cancelDictation").onclick=cancelDictation;
 async function events() {
   try {
     const r = await fetch("alive");
@@ -465,10 +579,12 @@ async function events() {
       if (done) break;
       if (value.includes(2)) {
         if (ready && !job && !document.querySelector("dialog[open]") && $("dictationEnabled").checked) {
-          dictating=true; mic.click();
+          dictating=true; $("cancelDictation").hidden=false; mic.click();
         } else dictationPost("cancel").catch(()=>{});
       }
-      if (value.includes(3) && dictating && active) mic.click();
+      if (value.includes(4) && dictating && job) {
+        cancelDictation();
+      } else if (value.includes(3) && dictating && active) mic.click();
       if (value.includes(1) && job) {
         if (mode === "file") cancel();
         else if (active) mic.click();
@@ -480,6 +596,7 @@ async function events() {
 events();
 const label = mic.querySelector("span");
 function start(kind, title) {
+  feedback=null;
   supplied = consumed = 0;
   job = obj(kind, title, folder);
   selected = null;
@@ -532,11 +649,26 @@ function finish(msg = "") {
   clearTimeout(paintTimer);
   clearInterval(timer);
   paint(true);
+  $("cancelDictation").hidden=true;
   if (dictating) {
     dictating=false;
     const text=out.value.trim();
-    const action=text && !msg && !notice ? dictationPost("insert",{text}) : dictationPost("cancel");
-    action.then(r=>{if(!r.ok)say("درج خودکار انجام نشد؛ متن را کپی کنید.");}).catch(()=>say("درج خودکار انجام نشد؛ متن را کپی کنید."));
+    const insert=!!(text && !msg && !notice);
+    const indicator=feedback={job:job.id,hidden:!!prefs?.Overlay,mode:"inserting"};
+    const action=insert ? dictationPost("insert",{text}) : dictationPost("cancel");
+    action.then(async r=>{
+      const reason=r.ok?"":(await r.text()).trim();
+      if(feedback!==indicator)return;
+      indicator.mode=r.ok&&insert?"success":"failure";
+      if(!r.ok)say((reasons[reason]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
+    }).catch(()=>{
+      indicator.mode="failure";
+      if(feedback===indicator)say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید.");
+    }).finally(()=>{
+      if(feedback!==indicator)return;
+      widget();
+      setTimeout(()=>{if(feedback===indicator){feedback=null;widget();}},indicator.mode==="success"?1100:3500);
+    });
   }
   selected = items.includes(job) ? job : null;
   job = null;
@@ -803,7 +935,7 @@ mic.onclick = async () => {
       signal: controller.signal,
     });
     if (!r.ok) throw Error("audio");
-    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", system: "فقط صدای سیستم" }[
+    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", fixture: "آزمایش با نمونهٔ محلی · میکروفون خاموش", system: "فقط صدای سیستم" }[
       r.headers.get("X-Source")
     ];
     live = true;

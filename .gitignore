@@ -8,3 +8,4 @@ out/
 History/
 .DS_Store
 Thumbs.db
+/app/controls.css

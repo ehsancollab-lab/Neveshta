@@ -37,7 +37,7 @@ func widget() {
 		runtime.KeepAlive(t)
 		return handle
 	}
-	win := makeWindow("STATIC", "نوشتا", 0x88, 0x80000000, 0, 0, 426, 40, 0, 0)
+	win := makeWindow("STATIC", "نوشتا", 0x08000088, 0x80000000, 0, 0, 426, 40, 0, 0)
 	if win == 0 {
 		return
 	}
@@ -100,7 +100,10 @@ func widget() {
 		clock := fmt.Sprintf("%02d:%02d:%02d", elapsed/3600, elapsed/60%60, elapsed%60)
 		box(width-34, 6, 28, 28, 28, 0x2a2a2a)
 		label(width-34, 28, "×")
-		if s.Mode == "file" {
+		if s.Mode == "inserting" || s.Mode == "success" || s.Mode == "failure" {
+			caption := map[string]string{"inserting": "در حال درج متن…", "success": "ارسال کلیدها تمام شد", "failure": "درج کامل نشد · متن در نوشتا است"}
+			label(10, 225, caption[s.Mode])
+		} else if s.Mode == "file" {
 			label(40, 78, clock)
 			label(126, 116, fmt.Sprintf("تبدیل فایل  %d٪", s.Percent))
 			for j := 0; j < 8; j++ {
@@ -128,7 +131,11 @@ func widget() {
 					box(uintptr(68+110*c+4*j), uintptr(19-v), 2, uintptr(2+2*v), 2, 0xbfbfbf)
 				}
 			}
-			label(254, 82, clock)
+			if s.Mode == "finish" {
+				label(254, 82, "پردازش…")
+			} else {
+				label(254, 82, clock)
+			}
 			box(352, 6, 28, 28, 28, red)
 			if s.Mode == "finish" || s.Job == clicked {
 				label(352, 28, "…")
@@ -158,7 +165,7 @@ func widget() {
 			return
 		}
 		size := uintptr(426)
-		if s.Mode == "file" {
+		if s.Mode != "live" && s.Mode != "finish" {
 			size = 280
 		}
 		if size != width || !showing {
@@ -173,9 +180,15 @@ func widget() {
 	}
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		switch m {
+		case 0x21: // WM_MOUSEACTIVATE
+			return 3 // MA_NOACTIVATE
 		case 0x84:
 			return 1
 		case 0x113:
+			if w == 2 {
+				pollDictation()
+				return 0
+			}
 			refresh()
 			return 0
 		case 0xf:
@@ -186,6 +199,14 @@ func widget() {
 		case 0x201:
 			x := l & 0xffff
 			if x >= width-38 && s.Mode != "file" {
+				if s.Mode == "live" && s.Dictating {
+					select {
+					case commands <- 4:
+						clicked = s.Job
+					default:
+					}
+					return 0
+				}
 				dismissed = s.Job
 				refresh()
 				return 0
@@ -215,11 +236,19 @@ func widget() {
 		return
 	}
 	ui("SetTimer", win, 1, 125, 0)
-	hotkeyOK := registerDictationHotkey()
-	if hotkeyOK { defer unregisterDictationHotkey() }
+	initDictation()
+	ui("SetTimer", win, 2, 40, 0)
+	defer func() {
+		if dictation.Enabled {
+			ui("UnregisterHotKey", 0, dictation.id)
+		}
+	}()
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
-		if msg.msg == 0x312 && msg.wp == 89 { toggleDictation(); continue }
+		if msg.msg == 0x312 && (msg.wp == 89 || msg.wp == 90) {
+			toggleDictation(msg.wp)
+			continue
+		}
 		ui("TranslateMessage", uintptr(unsafe.Pointer(&msg)))
 		ui("DispatchMessageW", uintptr(unsafe.Pointer(&msg)))
 	}
