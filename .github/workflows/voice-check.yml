@@ -58,6 +58,12 @@ jobs:
           python voice/voice.py tts --text "سلام، امروز هوای تهران بسیار دلپذیر است. برای یک آزمایش صوتی آماده هستیم و می‌خواهیم جمله‌های فارسی را با صدای طبیعی بخوانیم." --output reference.wav
           python -c "import wave; w=wave.open('reference.wav'); assert 3<=w.getnframes()/w.getframerate()<=20"
           python voice/voice.py tts --text "سلام، امروز هوا خوب است." --output fast-smoke.mp3
+      - name: Check Persian narration (fast)
+        run: python tests/narration_smoke.py fast
+      - uses: actions/upload-artifact@v4
+        with:
+          name: narration-fast
+          path: narration/
       - uses: actions/upload-artifact@v4
         with:
           name: windows-preview
@@ -88,6 +94,12 @@ jobs:
           python -c "import wave; w=wave.open('studio-default.wav'); assert w.getnframes()>2400 and w.getframerate()==24000"
           python voice/voice.py tts --model studio --device cpu --reference candidate/reference.wav --consent --text "سلام، این یک آزمایش صدای فارسی است." --output studio-smoke.wav
           python -c "import wave; w=wave.open('studio-smoke.wav'); assert w.getnframes()>2400 and w.getframerate()==24000"
+      - name: Check Persian narration (studio)
+        run: python tests/narration_smoke.py studio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: narration-studio
+          path: narration/
       - uses: actions/upload-artifact@v4
         with:
           name: studio-smoke

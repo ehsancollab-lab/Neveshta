@@ -83,13 +83,10 @@ def generate(req):
             ENGINES.clear()
             ENGINES[key]=engine.Fast() if model=="fast" else engine.Studio(device)
         runtime=ENGINES[key]
-        parts=[]
-        for chunk in engine.chunks(text):
-            segment=runtime.synth(chunk,speaker,speed,pitch,emotion)
-            if not segment.size or not np.isfinite(segment).all():raise RuntimeError("Invalid model audio")
-            parts.extend([segment,np.zeros(2400,dtype=np.float32)])
-        if not parts:raise ValueError("No readable speech")
-        audio=np.concatenate(parts[:-1])
+        audio = engine.join_audio(
+            (runtime.synth(chunk, speaker, speed, pitch, emotion), pause)
+            for chunk, pause in engine.narration(text)
+        )
     import io
     buf=io.BytesIO()
     with wave.open(buf,"wb") as target:

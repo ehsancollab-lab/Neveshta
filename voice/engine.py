@@ -43,26 +43,126 @@ def install_studio():
     hf_hub_download(STUDIO_REPO,"t3_fa_expressive.safetensors",revision=STUDIO_REV)
     ChatterboxMultilingualTTS.from_pretrained(device="cpu")
 
-def normalize(text):
-    text=unicodedata.normalize("NFC",text).translate(str.maketrans("يىكة،؟؛«»","ییکه,?;\"\"")).strip()
-    # Read numbers rather than dropping digits in the English lexicon path.
-    def spoken(m):
-        from num2fawords import words
-        return words(int(m.group()))
-    return re.sub(r"\d+",spoken,text)
+# Pronunciation hints are whole tokens and only apply in Persian passages.
+PERSIAN_NAMES = {
+    "chatgpt": "چت جی پی تی", "github": "گیت هاب", "python": "پایتون",
+    "english": "اینگلیش", "api": "اِی پی آی", "mcp": "اِم سی پی",
+    "gpu": "جی پی یو", "cpu": "سی پی یو", "openai": "اوپن اِی آی",
+    "javascript": "جاوا اسکریپت", "typescript": "تایپ اسکریپت",
+    "react": "ری اکت", "windows": "ویندوز", "neveshta": "نوشتا",
+}
+DIGITS = "صفر یک دو سه چهار پنج شش هفت هشت نه".split()
 
-def chunks(text,limit=120):
-    result=[]
-    for part in re.split(r"(?<=[.!?؟؛،;])\s+|\n+",normalize(text)):
-        words=part.split(); buf=""
-        for word in words:
-            if len(word)>limit:
-                raise ValueError("A word exceeds the supported chunk length")
-            if buf and len(buf)+len(word)+1>limit:
-                result.append(buf);buf=""
-            buf=(buf+" "+word).strip()
-        if buf:result.append(buf)
+
+def read_number(match):
+    from num2fawords import words
+    raw = match.group()
+    if ":" in raw:
+        hour, minute = map(int, raw.split(":"))
+        first = words(hour) if hour else "صفر"
+        if not minute:
+            return first
+        return first + (" و نیم" if minute == 30 else " و " + words(minute) + " دقیقه")
+    raw = raw.replace(",", "").replace("٬", "").replace("٫", ".")
+    whole, _, fraction = raw.partition(".")
+    def spell(digits):
+        return " ".join(DIGITS[int(x)] for x in digits)
+    if whole.startswith("0") or len(whole) > 12:
+        value = spell(whole)
+    else:
+        value = words(int(whole))
+    if fraction:
+        value += " ممیز " + spell(fraction)
+    return value
+
+
+def normalize(text):
+    text = unicodedata.normalize("NFC", text).translate(str.maketrans("يىكة،؟؛«»", "ییکه,?;\"\"")).strip()
+    if re.search("[آ-ی]", text):
+        text = re.sub(r"(?<![A-Za-z0-9_])[A-Za-z]+(?![A-Za-z0-9_])",
+                      lambda m: PERSIAN_NAMES.get(m.group().lower(), m.group()), text)
+    text = re.sub(r"\d", lambda m: str(int(m.group())), text)
+    text = re.sub(r"(?<=\d)[ \t]*[%٪]", " درصد", text)
+    text = re.sub(r"(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])|"
+                  r"(?:\d{1,3}(?:[٬,]\d{3})+(?!\d)|\d+)(?:[.٫]\d+)?",
+                  lambda m: " " + read_number(m) + " ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    return re.sub(r" +([,.!?;:])", r"\1", text).strip()
+
+
+def narration(text, limit=120):
+    """Plan bounded phrases and desired total inter-phrase silence in ms."""
+    result = []
+    for line in normalize(text).splitlines():
+        start = len(result)
+        for part in re.split(r'(?<=[.!?…])\s+|(?<=[.!?…]")\s+', line.strip()):
+            words = part.split()
+            while words:
+                size = cut = soft = 0
+                for word in words:
+                    size += len(word) + bool(cut)
+                    if size > limit:
+                        break
+                    cut += 1
+                    if word.endswith((",", ";", ":")) and size >= limit // 3:
+                        soft = cut
+                if not cut:
+                    raise ValueError("A word exceeds the supported chunk length")
+                if cut < len(words):
+                    if soft:
+                        cut = soft
+                    elif len(words) - cut == 1 and cut > 3:
+                        cut -= 2
+                phrase = " ".join(words[:cut])
+                words = words[cut:]
+                if not any(ch.isalnum() for ch in phrase):
+                    continue
+                ending = phrase.rstrip('"»)]')
+                pause = 320 if ending.endswith((".", "!", "?", "…")) else (
+                    165 if ending.endswith((",", ":", ";")) else 65)
+                result.append((phrase, pause))
+        if len(result) > start:
+            result[-1] = (result[-1][0], 500)
     return result
+
+
+def chunks(text, limit=120):
+    return [s for s, _ in narration(text, limit)]
+
+
+def join_audio(segments):
+    """24 kHz mono. Retain internal breathing, trim only quiet outer padding."""
+    import numpy as np
+    parts = []
+    previous_tail = pause = 0
+    for samples, pause_ms in segments:
+        audio = np.asarray(samples, dtype=np.float32).reshape(-1)
+        if not audio.size or not np.isfinite(audio).all():
+            raise RuntimeError("Invalid model audio")
+        active = np.flatnonzero(np.abs(audio) > 0.0001)
+        if not active.size:
+            raise RuntimeError("Silent model audio")
+        head = min(int(active[0]), 720)
+        tail = min(len(audio) - int(active[-1]) - 1, 960)
+        audio = audio[active[0]-head:active[-1]+1+tail].copy()
+        # Smooth abrupt waveform edges without crossfading adjacent words.
+        n = min(72, len(audio) // 2)
+        if n:
+            ramp = np.linspace(0, 1, n, dtype=np.float32)
+            audio[:n] *= ramp
+            audio[-n:] *= ramp[::-1]
+        if parts:
+            parts.append(np.zeros(max(0, pause - previous_tail - head), dtype=np.float32))
+        parts.append(audio)
+        previous_tail, pause = tail, pause_ms * 24
+    if not parts:
+        raise ValueError("No readable speech")
+    audio = np.concatenate(parts)
+    peak = float(np.max(np.abs(audio)))
+    if peak > .95:
+        audio *= .95 / peak
+    return audio
+
 
 def fa_units(repr1):
     for word in repr1.split():
