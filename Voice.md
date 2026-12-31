@@ -15,9 +15,9 @@ Enable the dictation switch in the running desktop window; minimize it, focus an
 
 ### Live typing in another application
 
-Leave «فقط بعد از پایان ضبط تایپ کن» off to receive committed phrases while recording. Hold Ctrl+Shift+Space with hold-to-talk enabled, speak, pause briefly between phrases, and release all keys to finish. With toggle mode, tap the shortcut at the start and end. Keep the same editor focused. Do not edit the text or move the caret until typing finishes.
+Leave «فقط بعد از پایان ضبط تایپ کن» off to receive committed phrases while recording. Hold Ctrl+Shift+Space with hold-to-talk enabled, speak normally and release all keys to finish. With toggle mode, tap the shortcut at the start and end. Keep the same editor focused. Do not edit the text or move the caret until typing finishes.
 
-Unstable guesses stay in the local preview. The app streams recognition commits and flushes at natural pauses. Continuous speech can take longer. A hold shortcut containing Alt uses final-only typing. Some editors may filter Unicode input while modifiers are held. Select final-only mode for those editors. Live typing can expose partial speech to the destination before recording ends. Cancelling only stops future typing. A focus change, divergent correction or lost acknowledgement stops further insertion without rewriting existing text. Compare the destination with local history before copying anything. The app does not read the destination to verify delivery.
+Unstable guesses stay in the local preview. The app looks for dips in speech energy from 2.5 seconds and finalizes each recognized segment by 4 seconds of audio even without silence. Recognition and Windows typing take additional time. Splitting continuous speech can affect words near segment boundaries. A hold shortcut containing Alt uses final-only typing. Some editors may filter Unicode input while modifiers are held. Select final-only mode for those editors. Live typing can expose partial speech to the destination before recording ends. Cancelling only stops future typing. A focus change, divergent correction or lost acknowledgement stops further insertion without rewriting existing text. Compare the destination with local history before copying anything. The app does not read the destination to verify delivery.
 
 
 ## CLI

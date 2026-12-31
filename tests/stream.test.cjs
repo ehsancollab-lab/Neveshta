@@ -80,3 +80,33 @@ test("cancel posts immediately and drops pending snapshots even after acknowledg
   await nextTurn();
   assert.deepEqual(calls, [insert("صبح", true), cancel]);
 });
+
+test("continuous noisy speech flushes before release only in streaming mode", async () => {
+  const vm = require("node:vm");
+  const source = require("node:fs").readFileSync(require.resolve("../app/worker.js"), "utf8");
+  for (const streamLive of [true, false]) {
+    const messages = [];
+    let samples = 0;
+    const ctx = vm.createContext({postMessage:m=>messages.push(m), count:n=>samples+=n});
+    vm.runInContext(source + `
+      withPcm=(a,f)=>f(0);
+      str=p=>p;
+      create=()=>1;
+      x={
+        tinyasr_session_push:(_,p,n)=>{
+          count(n);
+          return JSON.stringify([{type:"partial",open:[{text:"سلام"}],tail:[]}]);
+        },
+        tinyasr_session_finish:()=>JSON.stringify([{type:"commit",words:[{text:"سلام"}]}]),
+        tinyasr_session_free:()=>{}
+      };
+    `, ctx);
+    await ctx.onmessage({data:{type:"start",file:"fa",lang:"fa",streamLive}});
+    for(let i=0;i<80;i++){
+      await ctx.onmessage({data:{type:"audio",x:new Float32Array(1600).fill(0.06)}});
+    }
+    assert.equal(messages.find(m=>m.type==="error"),undefined);
+    assert.equal(samples,128000);
+    assert.equal(messages.filter(m=>m.type==="boundary"&&m.liveCut).length,streamLive?2:0);
+  }
+});
