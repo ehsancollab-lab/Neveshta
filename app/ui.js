@@ -923,7 +923,7 @@ mic.onclick = async () => {
       signal: controller.signal,
     });
     if (!r.ok) throw Error("audio");
-    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", system: "فقط صدای سیستم" }[
+    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", fixture: "آزمایش با نمونهٔ محلی · میکروفون خاموش", system: "فقط صدای سیستم" }[
       r.headers.get("X-Source")
     ];
     live = true;

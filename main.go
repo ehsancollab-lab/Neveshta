@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -39,6 +40,42 @@ func serveASR(w http.ResponseWriter, path string) bool {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Write(data)
 	return true
+}
+
+// An explicit local QA launch substitutes only the dictation audio source.
+// The HTTP caller cannot select a file. Never fall back to a live microphone
+// on a fixture error. All downstream recognition and focus checks stay active.
+func replayDictation(w http.ResponseWriter, r *http.Request, path string) {
+	const block = 3200 // 50 ms, mono 16 kHz float32
+	const limit = 60 * 20 * block
+	f, err := os.Open(path)
+	if err != nil {
+		http.Error(w, "fixture missing", 400)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit || info.Size() < block || info.Size()%4 != 0 {
+		http.Error(w, "invalid fixture", 400)
+		return
+	}
+	pcm, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil || int64(len(pcm)) != info.Size() {
+		http.Error(w, "fixture changed", 400)
+		return
+	}
+	w.Header().Set("X-Source", "fixture")
+	w.Header().Set("Content-Type", "application/octet-stream")
+	// Flush all audio, padded with silence, then wait for the real stop key.
+	pcm = append(pcm, make([]byte, block*10+(block-len(pcm)%block)%block)...)
+	if _, err = w.Write(pcm); err != nil {
+		return
+	}
+	w.(http.Flusher).Flush()
+	select {
+	case <-r.Context().Done():
+	case <-time.After(90 * time.Second):
+	}
 }
 
 func main() {
@@ -90,7 +127,11 @@ func main() {
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == path+"listen" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "record" {
-			capture(w, r)
+			if len(os.Args) == 3 && os.Args[1] == "--qa-dictation" && strings.HasSuffix(os.Args[2], ".f32le") && r.URL.Query().Get("mic") == "1" {
+				replayDictation(w, r, os.Args[2])
+			} else {
+				capture(w, r)
+			}
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == path+"voice/status" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "voice" {

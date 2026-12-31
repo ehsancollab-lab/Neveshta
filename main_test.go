@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +110,27 @@ func TestCannotChangeDuringRecording(t *testing.T) {
 	defer func() { dictation.target = 0 }()
 	if applyPreferences(preferences{Key: 32, Mods: 6, Delay: 20}, false) != "busy" {
 		t.Fatal("binding changed during recording")
+	}
+}
+
+func TestReplayDictation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "voice.f32le")
+	for _, n := range []int{0, 3201, 3204} {
+		if err := os.WriteFile(path, bytes.Repeat([]byte{1}, n), 0600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		w := httptest.NewRecorder()
+		replayDictation(w, httptest.NewRequest("POST", "/listen", nil).WithContext(ctx), path)
+		if n != 3204 {
+			if w.Code != 400 {
+				t.Fatal("invalid samples accepted")
+			}
+			continue
+		}
+		if w.Header().Get("X-Source") != "fixture" || w.Body.Len() != 12*3200 || w.Body.Bytes()[n] != 0 {
+			t.Fatal("wrong PCM framing")
+		}
 	}
 }

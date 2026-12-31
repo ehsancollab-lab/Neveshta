@@ -24,3 +24,11 @@ The launcher serves the embedded interface over a random loopback address. Windo
 - Brand artwork by Ehsan Masoomi. The four original SVG exports are in brand/. To regenerate the Windows icon resource, run `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico brand/neveshta.ico -o icon_windows_amd64.syso`.
 
 After restoring assets, run go test ./..., ./build.ps1 and node tests/controls.cjs. Run the signed-in desktop acceptance separately. CI does not exercise a real ChatGPT composer.
+
+For repeatable Windows acceptance with a synthetic speech clip, convert it using
+`ffmpeg -i synthetic.wav -ac 1 -ar 16000 -f f32le sample.f32le`.
+Launch the installed executable with `--qa-dictation sample.f32le` (50 ms to 60 seconds).
+This explicit test mode replays the clip instead of opening the microphone for global dictation only.
+Use a disposable editable field. Start and stop with the registered shortcut.
+The transcript is saved locally and typed using the normal focus checks.
+Restart without arguments to verify actual microphone operation separately.
