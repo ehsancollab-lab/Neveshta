@@ -32,6 +32,9 @@ setTimeout(async()=>{
  $("dCapture").click();
  $("dCapture").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",cancelable:true}));
  check(dPanel.open && $("dCapture").getAttribute("aria-pressed")==="false","capture cancel");
+ $("dCapture").click();
+ $("dCapture").dispatchEvent(new KeyboardEvent("keydown",{keyCode:119,ctrlKey:true,shiftKey:true,cancelable:true}));
+ check($("dKey").value==="119" && $("dMods").value==="6","virtual F8");
  $("dReset").click();
  $("dKey").value="65"; await $("dSave").onclick();
  check(dPanel.open && $("dError").textContent.includes("اشغال") && prefs.Key===32,"conflict");

@@ -526,12 +526,16 @@ captureKey.onblur=endCapture;
 captureKey.onkeydown=e=>{
   if(captureKey.getAttribute("aria-pressed")!=="true" || e.key==="Tab")return;
   e.preventDefault();
-  if(e.key==="Escape"){endCapture();return;}
+  if(e.key==="Escape"){$("dError").textContent="";endCapture();return;}
   if(["Shift","Alt","Control"].includes(e.key))return;
   const mods=Number(e.altKey)+2*Number(e.ctrlKey)+4*Number(e.shiftKey);
   const code=e.code;
+  // Some Windows input providers deliver a virtual key but no scan code.
+  // Limit that fallback to the same allowlist as the native hotkey service.
+  const vk=e.keyCode;
+  const fallback=(vk===32 || (vk>=48&&vk<=57) || (vk>=65&&vk<=90) || (vk>=112&&vk<=122))?vk:0;
   const key=code==="Space"?32:/^F([1-9]|10|11)$/.test(code)?111+Number(code.slice(1)):
-    /^(Key[A-Z]|Digit[0-9])$/.test(code)?code.at(-1).charCodeAt(0):0;
+    /^(Key[A-Z]|Digit[0-9])$/.test(code)?code.at(-1).charCodeAt(0):(!code||code==="Unidentified")?fallback:0;
   if(e.metaKey||!(mods&3)||!key){
     $("dError").textContent="از Ctrl یا Alt همراه حرف، عدد، فاصله یا F1 تا F11 استفاده کنید.";
     return;
@@ -542,7 +546,7 @@ captureKey.onkeydown=e=>{
   endCapture();
   previewKeys();
 };
-$("dMods").onchange=$("dKey").onchange=previewKeys;
+$("dMods").onchange=$("dKey").onchange=()=>{$("dError").textContent="";previewKeys();};
 dPanel.addEventListener("close",endCapture);
 $("dictationOpen").onclick=()=>{editPrefs(prefs);dPanel.showModal();};
 $("dReset").onclick=()=>editPrefs({Key:32,Mods:6,Delay:20,Overlay:true});
@@ -556,6 +560,16 @@ $("dSave").onclick=async()=>{
   catch(e){$("dError").textContent=e.message;}
   finally{$("dSave").disabled=false;}
 };
+function cancelDictation(){
+  if(!dictating || !job)return;
+  dictating=false;
+  notice="درج لغو شد.";
+  $("cancelDictation").hidden=true;
+  mic.disabled=true;
+  active?.abort();
+  dictationPost("cancel").catch(()=>say("لغو درج به ویندوز نرسید. برنامه را دوباره باز کنید."));
+}
+$("cancelDictation").onclick=cancelDictation;
 async function events() {
   try {
     const r = await fetch("alive");
@@ -565,14 +579,11 @@ async function events() {
       if (done) break;
       if (value.includes(2)) {
         if (ready && !job && !document.querySelector("dialog[open]") && $("dictationEnabled").checked) {
-          dictating=true; mic.click();
+          dictating=true; $("cancelDictation").hidden=false; mic.click();
         } else dictationPost("cancel").catch(()=>{});
       }
       if (value.includes(4) && dictating && job) {
-        dictating=false;
-        notice="درج لغو شد.";
-        dictationPost("cancel").catch(()=>{});
-        active?.abort();
+        cancelDictation();
       } else if (value.includes(3) && dictating && active) mic.click();
       if (value.includes(1) && job) {
         if (mode === "file") cancel();
@@ -638,6 +649,7 @@ function finish(msg = "") {
   clearTimeout(paintTimer);
   clearInterval(timer);
   paint(true);
+  $("cancelDictation").hidden=true;
   if (dictating) {
     dictating=false;
     const text=out.value.trim();
