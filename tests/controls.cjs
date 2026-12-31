@@ -38,10 +38,10 @@ setTimeout(async()=>{
  $("dReset").click();
  $("dKey").value="65"; await $("dSave").onclick();
  check(dPanel.open && $("dError").textContent.includes("اشغال") && prefs.Key===32,"conflict");
- $("dKey").value="112"; $("dHold").checked=true; await $("dSave").onclick();
- check(!dPanel.open && prefs.Hold && shortcut(prefs)==="Ctrl + Shift + F1","hold");
+ $("dKey").value="112"; $("dHold").checked=true; $("dFinalOnly").checked=true; await $("dSave").onclick();
+ check(!dPanel.open && prefs.Hold && prefs.FinalOnly && shortcut(prefs)==="Ctrl + Shift + F1","hold");
  $("dictationOpen").click(); $("dReset").click(); await $("dSave").onclick();
- check(!prefs.Hold && prefs.Key===32,"reset");
+ check(!prefs.Hold && !prefs.FinalOnly && prefs.Key===32,"reset");
  $("speechOpen").focus(); $("speechOpen").click();
  check(document.activeElement===$("speechText"),"initial focus");
  const close=$("speechDialog").querySelector(".modal-close");

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -12,8 +13,8 @@ import (
 )
 
 type preferences struct {
-	Enabled, Hold, Remember, Overlay bool
-	Mods, Key, Delay                 int
+	Enabled, Hold, Remember, Overlay, FinalOnly bool
+	Mods, Key, Delay                            int
 }
 
 func (p preferences) valid() bool {
@@ -32,6 +33,9 @@ var dictation struct {
 	sync.Mutex
 	preferences
 	typing, stopping bool
+	session          uint64
+	sent             string
+	failed           bool
 	target, child    uintptr
 	verified, lost   bool
 	pid              uint32
@@ -166,14 +170,6 @@ func dictationSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func keyDown(k int) bool { return ui("GetAsyncKeyState", uintptr(k))&0x8000 != 0 }
-func modifiersDown() bool {
-	for _, k := range []int{16, 17, 18, 91, 92} {
-		if keyDown(k) {
-			return true
-		}
-	}
-	return false
-}
 func stopDictation() {
 	if !dictation.stopping {
 		select {
@@ -206,13 +202,16 @@ func windowPID(hwnd uintptr) uint32 {
 func toggleDictation(id uintptr) {
 	dictation.Lock()
 	defer dictation.Unlock()
-	if !dictation.Enabled || dictation.typing || id != dictation.id {
+	if !dictation.Enabled || id != dictation.id {
 		return
 	}
 	if dictation.target != 0 {
 		if !dictation.Hold {
 			stopDictation()
 		}
+		return
+	}
+	if dictation.typing {
 		return
 	}
 	if current := snapshot(); current.Job != "" && current.Mode != "success" && current.Mode != "failure" {
@@ -230,6 +229,9 @@ func toggleDictation(id uintptr) {
 	verified := child != 0 && verifyField(true) && ui("GetForegroundWindow") == target && focusedChild(target) == child
 	select {
 	case commands <- 2:
+		dictation.session++
+		dictation.sent = ""
+		dictation.failed = false
 		dictation.child = child
 		dictation.verified = verified
 		dictation.lost = false
@@ -240,38 +242,104 @@ func toggleDictation(id uintptr) {
 	}
 }
 func dictationCancel(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Session uint64 }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil {
+		http.Error(w, "invalid", 400)
+		return
+	}
 	dictation.Lock()
-	dictation.target = 0
+	if req.Session == dictation.session || (req.Session == 0 && dictation.sent == "" && !dictation.typing) {
+		dictation.target = 0
+		dictation.sent = ""
+	}
 	dictation.Unlock()
 	w.WriteHeader(204)
 }
+
+// Input is an append-only snapshot. Never select, backspace or replay a prefix
+// when the recognizer revises its formatting or an acknowledgement was lost.
+func streamSuffix(sent, full string) (string, bool) {
+	return strings.CutPrefix(full, sent)
+}
+
+func heldModifiers() int {
+	mask := 0
+	for bit, k := range []int{18, 17, 16, 91, 92} {
+		if keyDown(k) {
+			mask |= 1 << bit
+		}
+	}
+	return mask
+}
+
+// Only the registered hold chord may coexist with a live Unicode packet.
+// No synthetic release/repress of the user's physical modifier keys.
+func allowedKeys(p preferences, live, mainDown bool, mods int) bool {
+	if !mainDown && mods == 0 {
+		return true
+	}
+	return live && p.Hold && mainDown && mods & ^(p.Mods&6) == 0
+}
+
 func dictationInsert(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Text string }
+	var req struct {
+		Text    string
+		Session uint64
+		More    bool
+	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 50000)).Decode(&req) != nil {
 		http.Error(w, "Invalid text", 400)
 		return
 	}
 	dictation.Lock()
-	if dictation.typing || dictation.target == 0 {
+	if dictation.typing || dictation.target == 0 || req.Session != dictation.session {
 		dictation.Unlock()
 		http.Error(w, "missing", 409)
 		return
 	}
-	child, verified, lost := dictation.child, dictation.verified, dictation.lost
+	child, verified := dictation.child, dictation.verified
 	target, pid, p := dictation.target, dictation.pid, dictation.preferences
-	dictation.target = 0
+	suffix, ok := streamSuffix(dictation.sent, req.Text)
+	if dictation.failed || !ok || req.More && p.FinalOnly {
+		dictation.failed = true
+		dictation.Unlock()
+		http.Error(w, "revision", 409)
+		return
+	}
 	dictation.typing = true
 	dictation.Unlock()
-	defer func() { dictation.Lock(); dictation.typing = false; dictation.Unlock() }()
+	success := false
+	defer func() {
+		dictation.Lock()
+		defer dictation.Unlock()
+		dictation.typing = false
+		if req.Session != dictation.session || dictation.target == 0 {
+			return
+		}
+		if !req.More {
+			dictation.target = 0
+			dictation.sent = ""
+			return
+		}
+		if success {
+			dictation.sent = req.Text
+		} else {
+			dictation.failed = true
+		}
+	}()
 	if !verified {
 		http.Error(w, "unverified", 409)
 		return
 	}
 	same := func() bool {
-		return !lost && ui("GetForegroundWindow") == target && windowPID(target) == pid && focusedChild(target) == child
+		dictation.Lock()
+		valid := dictation.target == target && dictation.session == req.Session && !dictation.lost
+		dictation.Unlock()
+		return valid && r.Context().Err() == nil && ui("GetForegroundWindow") == target && windowPID(target) == pid && focusedChild(target) == child
 	}
 	deadline := time.Now().Add(1500 * time.Millisecond)
-	for modifiersDown() || keyDown(p.Key) {
+	keysOK := func() bool { return allowedKeys(p, req.More, keyDown(p.Key), heldModifiers()) }
+	for !keysOK() {
 		if !same() {
 			http.Error(w, "focus", 409)
 			return
@@ -306,7 +374,19 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	focused := func() bool {
-		return same() && verifyField(false) && same() && !modifiersDown() && !keyDown(p.Key) && r.Context().Err() == nil
+		// Check keys after UIA too. Releasing Space during a provider call can
+		// leave Ctrl or Shift pressed for another poll. Always reverify on resume.
+		until := time.Now().Add(1500 * time.Millisecond)
+		for same() && verifyField(false) && same() {
+			if keysOK() {
+				return true
+			}
+			if !req.More || !p.Hold || keyDown(p.Key) || heldModifiers() & ^(p.Mods&6) != 0 || time.Now().After(until) {
+				return false
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return false
 	}
 	send := func(unit uint16, keyUp bool) bool {
 		event := keyboardInput{Type: 1, Scan: unit, Flags: 4}
@@ -316,7 +396,7 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		n, _, _ := user.NewProc("SendInput").Call(1, uintptr(unsafe.Pointer(&event)), unsafe.Sizeof(event))
 		return n == 1
 	}
-	switch typeText(req.Text, focused, send, func() { time.Sleep(time.Duration(p.Delay) * time.Millisecond) }) {
+	switch typeText(suffix, focused, send, func() { time.Sleep(time.Duration(p.Delay) * time.Millisecond) }) {
 	case errFocusChanged:
 		http.Error(w, "partial", 409)
 		return
@@ -324,5 +404,6 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "blocked", 409)
 		return
 	}
+	success = true
 	w.WriteHeader(204)
 }

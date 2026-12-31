@@ -127,6 +127,12 @@ func main() {
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == path+"listen" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "record" {
+			if r.URL.Query().Get("mic") == "1" {
+				dictation.Lock()
+				session := dictation.session
+				dictation.Unlock()
+				w.Header().Set("X-Dictation", fmt.Sprint(session))
+			}
 			if len(os.Args) == 3 && os.Args[1] == "--qa-dictation" && strings.HasSuffix(os.Args[2], ".f32le") && r.URL.Query().Get("mic") == "1" {
 				replayDictation(w, r, os.Args[2])
 			} else {

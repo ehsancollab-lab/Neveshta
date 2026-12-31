@@ -134,3 +134,64 @@ func TestReplayDictation(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamSuffix(t *testing.T) {
+	for _, tc := range []struct {
+		sent, full, suffix string
+		ok                 bool
+	}{
+		{"", "", "", true},
+		{"", "سلام", "سلام", true},
+		{"سلام", "سلام", "", true},
+		{"سلام", "سلام دنیا", " دنیا", true},
+		{"می", "می‌نویسم", "‌نویسم", true},
+		{"سلام دنیا", "سلام", "", false},
+		{"سلام", "درود سلام", "", false},
+	} {
+		got, ok := streamSuffix(tc.sent, tc.full)
+		if ok != tc.ok || (ok && got != tc.suffix) {
+			t.Errorf("streamSuffix(%q, %q) = (%q, %t), want (%q, %t)", tc.sent, tc.full, got, ok, tc.suffix, tc.ok)
+		}
+	}
+}
+
+func TestAllowedKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		binding              int
+		hold, live, mainDown bool
+		mods                 int
+		want                 bool
+	}{
+		{"idle", 6, false, false, false, 0, true},
+		{"released", 6, true, true, false, 0, true},
+		{"shortcut held", 6, true, true, true, 6, true},
+		{"shift released", 6, true, true, true, 2, true},
+		{"main only", 6, true, true, true, 0, true},
+		{"modifiers only", 6, true, true, false, 6, false},
+		{"extra shift", 2, true, true, true, 6, false},
+		{"bound alt", 3, true, true, true, 3, false},
+		{"bound win", 10, true, true, true, 10, false},
+		{"toggle", 6, false, true, true, 6, false},
+		{"not live", 6, true, false, true, 6, false},
+	} {
+		p := preferences{Hold: tc.hold, Mods: tc.binding}
+		if got := allowedKeys(p, tc.live, tc.mainDown, tc.mods); got != tc.want {
+			t.Errorf("%s: allowedKeys = %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestStaleInsertPreservesActiveSession(t *testing.T) {
+	target, session, verified := dictation.target, dictation.session, dictation.verified
+	defer func() {
+		dictation.target, dictation.session, dictation.verified = target, session, verified
+	}()
+	dictation.target, dictation.session, dictation.verified = 1, 42, false
+	r := httptest.NewRequest("POST", "/dictation/insert", strings.NewReader(`{"session":41,"text":"سلام"}`))
+	w := httptest.NewRecorder()
+	dictationInsert(w, r)
+	if w.Code != 409 || dictation.target != 1 || dictation.session != 42 {
+		t.Fatalf("stale insert returned %d, target=%d session=%d", w.Code, dictation.target, dictation.session)
+	}
+}

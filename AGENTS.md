@@ -8,7 +8,7 @@ Unofficial GPL-3.0 fork of Neveshta. Change only `hamedtkd/Neveshta`; never push
 ## Checks
 ```powershell
 python -m unittest discover -s voice -v
-node --test tests/aac.test.cjs
+node --test tests/aac.test.cjs tests/stream.test.cjs
 ./restore-assets.ps1
 go test ./...
 ./build.ps1
@@ -22,3 +22,5 @@ CI (`.github/workflows/voice-check.yml`) runs these plus real Fast and Studio in
 - Dictation must type only into the window that had focus when recording started, and never press Enter or use the clipboard.
 
 Keep focus checks fail-closed. Never read destination text in the dictation engine. Exercise a disposable ChatGPT editor without submitting. Run node tests/controls.cjs after Tailwind compilation.
+
+Live dictation sends cumulative committed snapshots scoped to one recording. Never retry an uncertain insertion, rewrite prior input, or type partial ASR guesses.
