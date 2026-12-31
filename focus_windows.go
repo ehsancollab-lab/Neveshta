@@ -127,8 +127,14 @@ func watchFocus() {
 				continue
 			}
 			recording, typing := dictation.target != 0, dictation.typing
+			waiting:=pendingRecovery.live(time.Now())
 			dictation.Unlock()
-			if field != nil && !typing && (!recording || !client.matches(field)) {
+			if field != nil && !typing && recording && !client.matches(field) {
+				dictation.Lock()
+				if dictation.target!=0 {dictation.lost=true}
+				dictation.Unlock()
+			}
+			if field != nil && !typing && !recording && !waiting {
 				field.release()
 				field = nil
 			}

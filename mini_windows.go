@@ -148,6 +148,8 @@ func widget() {
 		gd("DeleteObject", bmp)
 		gd("DeleteDC", dc)
 	}
+	anchors:=make(map[uintptr]rect)
+	var monitor uintptr
 	refresh := func() {
 		stateLock.Lock()
 		s = state
@@ -170,7 +172,9 @@ func widget() {
 		}
 		if size != width || !showing {
 			width = size
-			ui("SetWindowPos", win, ^uintptr(0), uintptr(area.right)-width-22, uintptr(area.bottom-62), width, 40, 0x10)
+			if !showing { monitor=ui("MonitorFromWindow",ui("GetForegroundWindow"),2) }
+			x,y:=position(monitorWork(monitor,area),anchors[monitor],int32(width))
+			ui("SetWindowPos", win, ^uintptr(0), uintptr(x), uintptr(y), width, 40, 0x10)
 			region := gd("CreateRoundRectRgn", 0, 0, width+1, 41, 40, 40)
 			ui("SetWindowRgn", win, region, 1)
 			ui("ShowWindow", win, 4)
@@ -178,8 +182,16 @@ func widget() {
 		}
 		ui("InvalidateRect", win, 0, 0)
 	}
+	tray, explorerRestart := createCompanion(win)
+	defer tray.notify(2)
+	var keys companionKeys
+	var lastTip string
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+		if explorerRestart!=0 && m==explorerRestart {tray.update(0,lastTip);return 0}
 		switch m {
+		case trayEvent:
+			if l==0x202 || l==0x205 {restoreApp()}
+			return 0
 		case 0x21: // WM_MOUSEACTIVATE
 			return 3 // MA_NOACTIVATE
 		case 0x84:
@@ -187,6 +199,7 @@ func widget() {
 		case 0x113:
 			if w == 2 {
 				pollDictation()
+				companionTick(&keys,tray,&lastTip)
 				return 0
 			}
 			refresh()
@@ -223,6 +236,11 @@ func widget() {
 			}
 			ui("ReleaseCapture")
 			ui("SendMessageW", h, 0xA1, 2, 0)
+			var bounds rect
+			if ok,_,_:=user.NewProc("GetWindowRect").Call(h,uintptr(unsafe.Pointer(&bounds)));ok!=0 {
+				monitor=ui("MonitorFromWindow",h,2)
+				anchors[monitor]=bounds
+			}
 			return 0
 		case 0x10:
 			dismissed = s.Job
@@ -245,6 +263,16 @@ func widget() {
 	}()
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
+		if msg.msg==0x312 && msg.wp==91 && keys.escape {
+			dictation.Lock()
+			if dictation.target!=0 {
+				dictation.target=0
+				select {case commands<-4:default: go func(){select{case commands<-4:case <-time.After(time.Second):}}()}
+			}
+			dictation.Unlock()
+			continue
+		}
+		if msg.msg==0x312 && msg.wp==92 && keys.retry {go retryInsertion();continue}
 		if msg.msg == 0x312 && (msg.wp == 89 || msg.wp == 90) {
 			toggleDictation(msg.wp)
 			continue

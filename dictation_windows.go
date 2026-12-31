@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -96,6 +97,7 @@ func applyPreferences(p preferences, persist bool) string {
 		dictation.id = id
 	}
 	startupError = ""
+	pendingRecovery = recovery{}
 	dictation.preferences = p
 	return ""
 }
@@ -226,6 +228,7 @@ func toggleDictation(id uintptr) {
 	if pid == 0 {
 		return
 	}
+	pendingRecovery = recovery{}
 	child := focusedChild(target)
 	verified := child != 0 && verifyField(true) && ui("GetForegroundWindow") == target && focusedChild(target) == child
 	select {
@@ -267,29 +270,36 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unverified", 409)
 		return
 	}
+	reason := deliverText(r.Context(),req.Text,target,child,pid,p,lost)
+	if reason=="focus" || reason=="held" {
+		dictation.Lock()
+		pendingRecovery=recovery{req.Text,target,child,pid,time.Now().Add(60*time.Second)}
+		dictation.Unlock()
+	}
+	if reason!="" {http.Error(w,reason,409); return}
+	w.WriteHeader(204)
+}
+
+func deliverText(ctx context.Context,text string,target,child uintptr,pid uint32,p preferences,lost bool) string {
 	same := func() bool {
 		return !lost && ui("GetForegroundWindow") == target && windowPID(target) == pid && focusedChild(target) == child
 	}
 	deadline := time.Now().Add(1500 * time.Millisecond)
 	for modifiersDown() || keyDown(p.Key) {
 		if !same() {
-			http.Error(w, "focus", 409)
-			return
+			return "focus"
 		}
 		if time.Now().After(deadline) {
-			http.Error(w, "held", 409)
-			return
+			return "held"
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
 	if !same() || !verifyField(false) {
-		http.Error(w, "focus", 409)
-		return
+		return "focus"
 	}
-	units := utf16.Encode([]rune(req.Text))
+	units := utf16.Encode([]rune(text))
 	if len(units) == 0 || len(units) > 10000 {
-		http.Error(w, "Invalid text", 400)
-		return
+		return "Invalid text"
 	}
 	// INPUT on Windows x64: DWORD type, padding, 32 byte union.
 	type keyboardInput struct {
@@ -302,11 +312,10 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		Tail        uint64
 	}
 	if unsafe.Sizeof(keyboardInput{}) != 40 {
-		http.Error(w, "Unsupported architecture", 500)
-		return
+		return "Unsupported architecture"
 	}
 	focused := func() bool {
-		return same() && verifyField(false) && same() && !modifiersDown() && !keyDown(p.Key) && r.Context().Err() == nil
+		return same() && verifyField(false) && same() && !modifiersDown() && !keyDown(p.Key) && ctx.Err() == nil
 	}
 	send := func(unit uint16, keyUp bool) bool {
 		event := keyboardInput{Type: 1, Scan: unit, Flags: 4}
@@ -316,13 +325,11 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		n, _, _ := user.NewProc("SendInput").Call(1, uintptr(unsafe.Pointer(&event)), unsafe.Sizeof(event))
 		return n == 1
 	}
-	switch typeText(req.Text, focused, send, func() { time.Sleep(time.Duration(p.Delay) * time.Millisecond) }) {
+	switch typeText(text, focused, send, func() { time.Sleep(time.Duration(p.Delay) * time.Millisecond) }) {
 	case errFocusChanged:
-		http.Error(w, "partial", 409)
-		return
+		return "partial"
 	case errInputBlocked:
-		http.Error(w, "blocked", 409)
-		return
+		return "blocked"
 	}
-	w.WriteHeader(204)
+	return ""
 }

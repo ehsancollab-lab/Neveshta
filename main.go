@@ -110,6 +110,7 @@ func main() {
 			stateLock.Unlock()
 			dictation.Lock()
 			dictation.target = 0
+			pendingRecovery = recovery{}
 			dictation.Unlock()
 			w.WriteHeader(204)
 			return
@@ -148,6 +149,10 @@ func main() {
 		}
 		if r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "dictation" {
 			switch r.URL.Path {
+			case path + "dictation/minimize":
+				if !minimizeApp(r.Header.Get("X-Window-Marker")) { w.WriteHeader(409);return }
+				w.WriteHeader(204)
+				return
 			case path + "dictation/settings":
 				dictationSettings(w, r)
 				return
