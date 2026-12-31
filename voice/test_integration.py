@@ -24,10 +24,10 @@ class Integration(unittest.TestCase):
         with mock.patch.dict(voice.ENGINES,{},clear=True),mock.patch.object(engine,"Fast",return_value=Fake()):
             audio=voice.generate({"text":"سلام! خوبی؟"})
         with wave.open(io.BytesIO(audio)) as f:
-            self.assertEqual(f.getframerate(),24000);self.assertEqual(f.getnchannels(),1);self.assertEqual(f.getnframes(),7200)
+            self.assertEqual(f.getframerate(),24000);self.assertEqual(f.getnchannels(),1);self.assertEqual(f.getnframes(),12480)
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d)/"test.wav";p.write_bytes(audio)
-            self.assertEqual(len(asr.pcm(p)),4800)
+            self.assertEqual(len(asr.pcm(p)),8320)
     def test_mp3_actual_encoder(self):
         import shutil,types
         ffmpeg=shutil.which("ffmpeg")
@@ -54,4 +54,58 @@ class Integration(unittest.TestCase):
         import types
         with mock.patch.dict(sys.modules,{"num2fawords":types.SimpleNamespace(words=lambda n:"بیست" if n==20 else str(n))}):
             self.assertEqual(engine.normalize("۲۰"),"بیست")
+
+
+class NarrationTests(unittest.TestCase):
+    def test_padding_and_pauses(self):
+        import numpy as np
+        import engine
+        padded = np.pad(np.full(2400, .2, np.float32), (2400, 4800))
+        joined = engine.join_audio([(padded, 320), (padded, 500)])
+        self.assertEqual(len(joined), 720 + 2 * 2400 + 320 * 24 + 960)
+        self.assertTrue(np.all(joined[3120:10800] == 0))
+        self.assertAlmostEqual(float(np.max(joined)), .2, places=5)
+
+    def test_peaks_and_edges(self):
+        import numpy as np
+        import engine
+        original = np.full(2400, 2., np.float32)
+        original[500] = 1.
+        audio = engine.join_audio([(original, 0)])
+        self.assertAlmostEqual(float(audio.max()), .95, places=5)
+        self.assertAlmostEqual(float(audio[500]), .475, places=5)
+        self.assertEqual(audio[0], 0.)
+        self.assertEqual(audio[-1], 0.)
+        self.assertEqual(original[0], 2.)
+        for bad in [np.zeros(2400), np.array([]), np.array([np.nan]), np.array([np.inf])]:
+            with self.assertRaises(RuntimeError):
+                engine.join_audio([(bad, 0)])
+
+    def test_sentence_structure(self):
+        import engine
+        self.assertEqual(engine.narration("سلام، خوبی؟ خوبم.\nبریم!"),
+                         [("سلام, خوبی?",320),("خوبم.",500),("بریم!",500)])
+        text = "سلام و روز بخیر، برای تمرین امروز از جمله‌های کوتاه شروع کنیم."
+        parts = engine.narration(text, 28)
+        self.assertEqual(parts[0], ("سلام و روز بخیر,", 165))
+        self.assertEqual(" ".join(x for x, _ in parts), engine.normalize(text))
+        self.assertTrue(all(len(x)<=28 for x,_ in parts))
+        self.assertEqual(engine.chunks("«سلام!» خوبی؟"), ['"سلام!"', "خوبی?"])
+
+    def test_mixed(self):
+        import engine
+        self.assertEqual(engine.normalize("با Python و ChatGPT"), "با پایتون و چت جی پی تی")
+        self.assertEqual(engine.normalize("Python English"), "Python English")
+        self.assertEqual(engine.normalize("با MyPython"), "با MyPython")
+
+    def test_numbers(self):
+        import engine
+        try:
+            import num2fawords
+        except ImportError:
+            self.skipTest("num2fawords missing")
+        self.assertEqual(engine.normalize("ساعت ۰۸:۳۰، ۲۵٫۵٪."), "ساعت هشت و نیم, بیست و پنج ممیز پنج درصد.")
+        self.assertEqual(engine.normalize("کد ۰۱۲"), "کد صفر یک دو")
+        self.assertEqual(engine.normalize("۱٬۲۰۰ تومان"), num2fawords.words(1200) + " تومان")
+
 if __name__=="__main__":unittest.main()

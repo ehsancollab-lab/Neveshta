@@ -91,3 +91,11 @@ codex mcp add neveshta-fast -- "$env:LOCALAPPDATA\NeveshtaVoice\fast\Scripts\pyt
 For Studio CLI or MCP, omit both reference and consent for the built-in voice. The desktop queries each environment separately. The models command checks files and dependencies visible from the current environment. Run real synthesis to confirm readiness. When switching between voices in a persistent session, custom conditioning is cleared after each synthesis call.
 
 When Fast and Studio are both installed on Windows, the Studio voice selector also offers two Persian synthetic presets. Use `--model studio --voice persian-mana` or `--model studio --voice persian-parisa`. They generate a fixed phrase with Fast in a temporary directory, then use it to condition Studio. No user audio or personal WAV is needed. The default voice still works with Studio alone.
+
+## Human Persian references and natural Studio presets
+
+Re-run Studio setup to fetch the pinned CC0 ManaTTS recordings (C and D). The recordings are cached locally and inference never downloads them. Desktop Studio prefers D once installed. CLI and MCP retain the built-in voice when no voice is specified; choose `human-d` or `human-c` explicitly. Both human presets and the two synthetic Persian presets use continuous short utterances, emotion 0.52 by default, temperature 0.64 and CFG 0.32. These settings were compared in the listening experiment. Long text remains bounded by the existing phrase planner. Custom user WAV still requires consent.
+
+Example CLI: `python voice/voice.py tts --model studio --voice human-d --device cpu --text "سلام، امروز آماده‌ای؟" --output hello.wav`. Add `--audio-filter c` for optional smoothing. MCP arguments are model=studio, voice=human-d, audio_filter=none (or c), device=cpu, text, absolute output. Keep the default filter off unless requested. The filter has no pitch correction. Studio and Fast use separate Python environments.
+
+Source: [ManaTTS](https://github.com/MahtaFetrat/ManaTTS-Persian-Speech-Dataset), CC0 1.0, pinned 5ee92110143b01cdf46ee27e0df1cb7ebb39a7f0, sample files 169-9.wav and 379-46.wav. [Paper](https://arxiv.org/abs/2409.07259). No bundled personal recordings. These two clips are from the same speaker. Disclose synthetic speech when used publicly.
