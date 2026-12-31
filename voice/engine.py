@@ -37,11 +37,65 @@ def install_fast():
             temp.write(data)
         os.replace(temp.name,dest)
 
+# CC0 ManaTTS reference recordings; see docs/narration-fa.md.
+HUMAN_PRESETS = {"human-c": "169-9", "human-d": "379-46"}
+HUMAN_REV = "5ee92110143b01cdf46ee27e0df1cb7ebb39a7f0"
+HUMAN_ARCHIVE = "15ff8f08b433698c13b79aa2c88fbb77ec94487b"
+
+def human_path(voice):
+    return ROOT / ("manatts-" + HUMAN_PRESETS[voice] + ".wav")
+
+def human_ready():
+    import wave
+    try:
+        for name in HUMAN_PRESETS:
+            with wave.open(str(human_path(name)), "rb") as f:
+                if not (f.getframerate()==44100 and f.getnchannels()==1 and f.getsampwidth()==2 and 5<=f.getnframes()/44100<=10):
+                    return False
+        return True
+    except (OSError, EOFError, wave.Error):
+        return False
+
+def install_human():
+    import io, zipfile
+    import numpy as np
+    from scipy.io import wavfile
+    if human_ready():
+        return
+    ROOT.mkdir(parents=True,exist_ok=True)
+    url = "https://raw.githubusercontent.com/MahtaFetrat/ManaTTS-Persian-Speech-Dataset/" + HUMAN_REV + "/sample_data/data.zip"
+    with urllib.request.urlopen(url,timeout=120) as response:
+        payload=response.read(17422496)
+    if len(payload)!=17422495 or git_blob_hash(payload)!=HUMAN_ARCHIVE:
+        raise RuntimeError("Reference archive integrity check failed")
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        for name, clip in HUMAN_PRESETS.items():
+            member=next(m for m in archive.infolist() if pathlib.PurePosixPath(m.filename).name==clip+".wav")
+            if member.file_size>6000000:
+                raise ValueError("Unexpected reference size")
+            rate,samples=wavfile.read(io.BytesIO(archive.read(member)))
+            y=samples.astype(np.float64)
+            if samples.dtype.kind=="i":
+                y/=float(2**(8*samples.itemsize-1))
+            if y.ndim==2:
+                y=y.mean(axis=1)
+            peak=float(np.max(abs(y)))
+            if rate!=44100 or not 5<=len(y)/rate<=10 or not np.isfinite(y).all() or peak<.01 or peak>=.999:
+                raise ValueError("Invalid reference recording")
+            with tempfile.NamedTemporaryFile(dir=ROOT,delete=False) as tmp:
+                path=pathlib.Path(tmp.name)
+            try:
+                wavfile.write(path,rate,np.rint(y*(26000/peak)).astype("<i2"))
+                os.replace(path,human_path(name))
+            finally:
+                path.unlink(missing_ok=True)
+
 def install_studio():
     from huggingface_hub import hf_hub_download
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
     hf_hub_download(STUDIO_REPO,"t3_fa_expressive.safetensors",revision=STUDIO_REV)
     ChatterboxMultilingualTTS.from_pretrained(device="cpu")
+    install_human()
 
 # Pronunciation hints are whole tokens and only apply in Persian passages.
 PERSIAN_NAMES = {
@@ -124,6 +178,39 @@ def narration(text, limit=120):
         if len(result) > start:
             result[-1] = (result[-1][0], 500)
     return result
+
+
+def studio_narration(text, natural):
+    if natural:
+        normalized = normalize(text)
+        if len(normalized)<=120 and any(c.isalnum() for c in normalized):
+            return [(" ".join(normalized.split()),0)]
+    return narration(text)
+
+
+def warm_audio(audio):
+    """Optional C filter, no pitch correction or time modification."""
+    import numpy as np
+    from scipy import signal, ndimage
+    if len(audio)<32:
+        return audio
+    def filt(x,hz,kind):
+        return signal.sosfiltfilt(signal.butter(2,hz,kind,fs=24000,output="sos"),x)
+    def smooth(x,ms):
+        return ndimage.uniform_filter1d(x,int(24*ms))
+    def env(x):
+        return 20*np.log10(np.sqrt(np.maximum(0,smooth(x*x,24)))+1e-12)
+    x=filt(audio.astype(np.float64),70,"highpass")
+    level=env(x)
+    gate=smooth(ndimage.minimum_filter1d(np.clip((-40-level)/20,0,1),960),30)
+    low=filt(x,3400,"lowpass")
+    high=x-low
+    amount=smooth(np.clip((-(env(high)-level)-3)/12,.22,1),20)
+    y=filt((low+high*10**(-7*amount/20))*10**(-15*gate/20),8000,"lowpass")
+    peak=float(np.max(abs(y)))
+    if peak>.95:
+        y*=.95/peak
+    return y.astype(np.float32)
 
 
 def chunks(text, limit=120):
@@ -235,7 +322,7 @@ class Studio:
         self.model.t3.load_state_dict(load_file(path,device="cpu"),strict=True)
         self.model.t3.eval()
         self.builtin = self.model.conds
-    def synth(self,text,reference,speed,pitch,emotion):
+    def synth(self,text,reference,speed,pitch,emotion,natural=False):
         if speed!=1 or pitch!=0:raise ValueError("Studio supports emotion, not speed or pitch adjustment")
         if reference is None and self.builtin is None:
             raise RuntimeError("Missing Chatterbox default voice (conds.pt). Run Studio setup.")
@@ -243,6 +330,6 @@ class Studio:
         # subsequent request in the same MCP process inherit a custom voice.
         self.model.conds = self.builtin
         try:
-            return self.model.generate(text,language_id=None,audio_prompt_path=reference,exaggeration=emotion,cfg_weight=.5,temperature=.6,repetition_penalty=1.6).detach().cpu().numpy().reshape(-1)
+            return self.model.generate(text,language_id=None,audio_prompt_path=reference,exaggeration=emotion,cfg_weight=.32 if natural else .5,temperature=.64 if natural else .6,repetition_penalty=1.6).detach().cpu().numpy().reshape(-1)
         finally:
             self.model.conds = self.builtin

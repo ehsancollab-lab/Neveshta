@@ -32,6 +32,12 @@ def fast_python():
 def speaker_for(model, voice, reference):
     if model=="fast":
         yield voice
+    elif voice in engine.HUMAN_PRESETS:
+        if reference is not None:
+            raise ValueError("Choose either a licensed preset or a custom WAV")
+        if not engine.human_ready():
+            raise RuntimeError("Install Studio again to download the CC0 human references")
+        yield str(engine.human_path(voice))
     elif voice in PERSIAN_PRESETS:
         if reference is not None:
             raise ValueError("Choose either a synthetic preset or a custom WAV")
@@ -42,7 +48,7 @@ def speaker_for(model, voice, reference):
             path=pathlib.Path(tmp)/"prompt.wav"
             cmd=[str(fast_python()),str(pathlib.Path(__file__).resolve()),"tts","--model","fast",
                  "--voice",PERSIAN_PRESETS[voice],"--output",str(path),
-                 "--text","سلام، امروز حالت چطوره؟ من که آماده‌ام با هم بریم قدم بزنیم."]
+                 "--text","صبح که بیدار شدم، پنجره رو باز کردم. می‌دونی چی دیدم؟ یه گنجشک کوچولو روی شاخه نشسته بود."]
             subprocess.run(cmd,check=True,timeout=120,capture_output=True)
             with wave.open(str(path)) as src:
                 if not 3<=src.getnframes()/src.getframerate()<=20:
@@ -53,19 +59,27 @@ def speaker_for(model, voice, reference):
 
 def catalog():
     return {"fast":{"voices":list(engine.VOICES),"ready":all((engine.ROOT/p).is_file() for p in engine.ASSETS),"device":"cpu"},
-            "studio":{"voices":["default",*PERSIAN_PRESETS,"reference"],"ready":studio_ready(),"device":"cpu/cuda","reference_required":False}}
+            "studio":{"voices":["default",*engine.HUMAN_PRESETS,*PERSIAN_PRESETS,"reference"],"ready":studio_ready(),"device":"cpu/cuda","reference_required":False,"human_ready":engine.human_ready()}}
 
 def generate(req):
     text=req.get("text")
     if not isinstance(text,str) or not text.strip() or len(text)>MAX_TEXT:raise ValueError("Text must contain 1–10000 characters")
-    model=req.get("model","fast"); voice=req.get("voice","mana")
-    speed=float(req.get("speed",1)); pitch=float(req.get("pitch",0)); emotion=float(req.get("emotion",.55))
+    model=req.get("model","fast"); voice=req.get("voice") or ("default" if model=="studio" else "mana")
+    # Preserve the legacy built-in voice and custom WAV behavior.
+    natural=model=="studio" and voice in (*engine.HUMAN_PRESETS,*PERSIAN_PRESETS)
+    if model=="studio" and voice not in ("default","mana","reference",*engine.HUMAN_PRESETS,*PERSIAN_PRESETS):
+        raise ValueError("Unknown Studio voice")
+    audio_filter=req.get("audio_filter","none")
+    if audio_filter not in ("none","c"):
+        raise ValueError("Unknown audio filter")
+    speed=float(req.get("speed",1)); pitch=float(req.get("pitch",0)); emotion=float(req["emotion"] if req.get("emotion") is not None else (.52 if natural else .55))
     if not (.7<=speed<=1.3 and -.3<=pitch<=.3 and .35<=emotion<=.7):raise ValueError("Parameter out of range")
     if model not in ("fast","studio"):raise ValueError("Unknown model")
     reference=req.get("reference")
     if model=="studio" and reference is None and (req.get("consent") or voice=="reference"):
         raise ValueError("Select an authorized reference WAV or use the default voice")
     if model=="studio" and reference is not None:
+        if natural:raise ValueError("Preset cannot be combined with a reference")
         if req.get("consent") is not True or not reference:raise ValueError("A custom voice requires a reference WAV and explicit consent from speaker")
         reference=pathlib.Path(reference).resolve(strict=True)
         if reference.suffix.lower()!=".wav" or reference.stat().st_size>10_000_000:raise ValueError("Reference must be a WAV under 10 MB")
@@ -83,10 +97,14 @@ def generate(req):
             ENGINES.clear()
             ENGINES[key]=engine.Fast() if model=="fast" else engine.Studio(device)
         runtime=ENGINES[key]
+        plan = engine.studio_narration(text,natural) if model=="studio" else engine.narration(text)
         audio = engine.join_audio(
-            (runtime.synth(chunk, speaker, speed, pitch, emotion), pause)
-            for chunk, pause in engine.narration(text)
+            (runtime.synth(chunk, speaker, speed, pitch, emotion, natural=natural)
+             if model=="studio" else runtime.synth(chunk, speaker, speed, pitch, emotion), pause)
+            for chunk, pause in plan
         )
+        if audio_filter=="c":
+            audio=engine.warm_audio(audio)
     import io
     buf=io.BytesIO()
     with wave.open(buf,"wb") as target:
@@ -137,7 +155,7 @@ def serve(port,token):
     print(f"Listening on 127.0.0.1:{port}",file=sys.stderr)
     server.serve_forever()
 
-SCHEMA={"type":"object","properties":{"text":{"type":"string"},"output":{"type":"string"},"model":{"enum":["fast","studio"]},"voice":{"type":"string"},"reference":{"type":"string"},"consent":{"type":"boolean"},"speed":{"type":"number"},"emotion":{"type":"number"},"device":{"enum":["auto","cpu","cuda"]}},"required":["text","output"]}
+SCHEMA={"type":"object","properties":{"text":{"type":"string"},"output":{"type":"string"},"model":{"enum":["fast","studio"]},"voice":{"type":"string"},"reference":{"type":"string"},"consent":{"type":"boolean"},"speed":{"type":"number"},"emotion":{"type":"number"},"audio_filter":{"enum":["none","c"]},"device":{"enum":["auto","cpu","cuda"]}},"required":["text","output"]}
 def mcp():
     for line in sys.stdin:
         try:
@@ -145,7 +163,7 @@ def mcp():
             if ident is None:continue
             if method=="initialize":result={"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"neveshta-voice","version":"0.1.0"}}
             elif method=="ping":result={}
-            elif method=="tools/list":result={"tools":[{"name":"list_models","description":"List local speech models","inputSchema":{"type":"object"}},{"name":"generate_speech","description":"Generate a local WAV or MP3 file; Studio defaults to the built-in voice. The persian-mana and persian-parisa voices use Fast synthetic prompts. A custom WAV requires consent","inputSchema":SCHEMA},{"name":"transcribe_audio","description":"Transcribe a local PCM WAV in Persian","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}]}
+            elif method=="tools/list":result={"tools":[{"name":"list_models","description":"List local speech models","inputSchema":{"type":"object"}},{"name":"generate_speech","description":"Generate a local WAV or MP3 file; Studio defaults to the built-in voice. Use human-c or human-d for licensed human Persian references; persian-mana and persian-parisa use Fast synthetic prompts. All four use natural settings. audio_filter=c is optional. A custom WAV requires consent","inputSchema":SCHEMA},{"name":"transcribe_audio","description":"Transcribe a local PCM WAV in Persian","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}]}
             elif method=="tools/call":
                 args=params.get("arguments",{})
                 try:
@@ -169,7 +187,7 @@ def main():
     sub.add_parser("models");sub.add_parser("mcp")
     asr=sub.add_parser("transcribe");asr.add_argument("--input",required=True)
     api=sub.add_parser("serve");api.add_argument("--port",type=int,default=8765)
-    tts=sub.add_parser("tts");tts.add_argument("--text");tts.add_argument("--text-file");tts.add_argument("--output",required=True);tts.add_argument("--model",choices=["fast","studio"],default="fast");tts.add_argument("--voice",default="mana");tts.add_argument("--reference");tts.add_argument("--consent",action="store_true");tts.add_argument("--speed",type=float,default=1);tts.add_argument("--pitch",type=float,default=0);tts.add_argument("--emotion",type=float,default=.55);tts.add_argument("--device",default="auto")
+    tts=sub.add_parser("tts");tts.add_argument("--text");tts.add_argument("--text-file");tts.add_argument("--output",required=True);tts.add_argument("--model",choices=["fast","studio"],default="fast");tts.add_argument("--voice");tts.add_argument("--reference");tts.add_argument("--consent",action="store_true");tts.add_argument("--speed",type=float,default=1);tts.add_argument("--pitch",type=float,default=0);tts.add_argument("--emotion",type=float);tts.add_argument("--audio-filter",choices=["none","c"],default="none");tts.add_argument("--device",default="auto")
     args=parser.parse_args()
     if args.cmd=="install":(engine.install_fast if args.model=="fast" else engine.install_studio)()
     elif args.cmd=="models":print(json.dumps(catalog()))
