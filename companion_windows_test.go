@@ -1,6 +1,9 @@
 package main
 
 import (
+    "runtime"
+    "fmt"
+    "os"
     "testing"
     "time"
     "unsafe"
@@ -26,4 +29,38 @@ func TestOverlayPlacement(t *testing.T) {
     if x!=-1920 || y!=960 {t.Fatal(x,y)}
     x,y=position(area,rect{right:-400,top:-240},280)
     if x!=-680 || y != -80 {t.Fatal(x,y)}
+}
+
+func TestTrayNativeWindowLifecycle(t *testing.T) {
+    runtime.LockOSThread()
+    defer runtime.UnlockOSThread()
+    marker:=fmt.Sprintf("NVH-%032x",os.Getpid())
+    if !validMarker(marker)||validMarker("NVH-")||validMarker(marker[:35]+"!"){t.Fatal("marker validation")}
+    class,title:=str("STATIC"),str(marker)
+    h,_,err:=user.NewProc("CreateWindowExW").Call(0x08000080,uintptr(unsafe.Pointer(class)),uintptr(unsafe.Pointer(title)),0x90000000,0,0,8,8,0,0,0,0)
+    if h==0 {t.Fatal(err)}
+    defer ui("DestroyWindow",h)
+    defer trayReady.Store(false)
+    trayReady.Store(false)
+    if bindOwner(marker,true){t.Fatal("hidden without a tray")}
+    trayReady.Store(true)
+    if !bindOwner(marker,false) || !ownerValid() {t.Fatal("cannot bind test window")}
+    if !bindOwner(marker,true) {t.Fatal("cannot hide test window")}
+    checkVisible:=func(want bool){
+        t.Helper()
+        deadline:=time.Now().Add(time.Second)
+        for (ui("IsWindowVisible",h)!=0)!=want {
+            if time.Now().After(deadline){t.Fatalf("expected visible=%t",want)}
+            var msg message
+            if ui("PeekMessageW",uintptr(unsafe.Pointer(&msg)),h,0,0,1)!=0 {
+                ui("DispatchMessageW",uintptr(unsafe.Pointer(&msg)))
+            }
+            time.Sleep(time.Millisecond)
+        }
+    }
+    checkVisible(false)
+    showOwner(false)
+    checkVisible(true)
+    user.NewProc("RemovePropW").Call(h,uintptr(unsafe.Pointer(title)))
+    if ownerValid(){t.Fatal("stale handle accepted")}
 }

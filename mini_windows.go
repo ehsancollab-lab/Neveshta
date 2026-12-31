@@ -190,7 +190,8 @@ func widget() {
 		if explorerRestart!=0 && m==explorerRestart {tray.update(0,lastTip);return 0}
 		switch m {
 		case trayEvent:
-			if l==0x202 || l==0x205 {restoreApp()}
+			if l==0x202 {showOwner(true)}
+            if l==0x205 {trayMenu(win)}
 			return 0
 		case 0x21: // WM_MOUSEACTIVATE
 			return 3 // MA_NOACTIVATE
@@ -264,17 +265,12 @@ func widget() {
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
 		if msg.msg==0x312 && msg.wp==91 && keys.escape {
-			dictation.Lock()
-			if dictation.target!=0 {
-				dictation.target=0
-				select {case commands<-4:default: go func(){select{case commands<-4:case <-time.After(time.Second):}}()}
-			}
-			dictation.Unlock()
+			cancelCurrent()
 			continue
 		}
 		if msg.msg==0x312 && msg.wp==92 && keys.retry {go retryInsertion();continue}
 		if msg.msg == 0x312 && (msg.wp == 89 || msg.wp == 90) {
-			toggleDictation(msg.wp)
+			if !cancelQueued {toggleDictation(msg.wp)}
 			continue
 		}
 		ui("TranslateMessage", uintptr(unsafe.Pointer(&msg)))

@@ -6,6 +6,7 @@ import (
     "path/filepath"
     "runtime"
     "strings"
+    "sync"
     "sync/atomic"
     "syscall"
     "time"
@@ -28,8 +29,13 @@ type trayData struct {
 const trayEvent = 0x8000 + 74
 var shellNotify = syscall.NewLazyDLL(filepath.Join(os.Getenv("SystemRoot"),"System32","shell32.dll")).NewProc("Shell_NotifyIconW")
 var trayReady atomic.Bool
-var trayOwner atomic.Uintptr
-var trayPID atomic.Uint32
+var owner struct {
+    sync.Mutex
+    hwnd uintptr
+    pid uint32
+    tag *uint16
+    hidden bool
+}
 
 func (d *trayData) notify(action uintptr) bool {
     n,_,_:=shellNotify.Call(action,uintptr(unsafe.Pointer(d)))
@@ -38,32 +44,106 @@ func (d *trayData) notify(action uintptr) bool {
 func (d *trayData) update(action uintptr,tip string) {
     d.Tip=[128]uint16{}
     copy(d.Tip[:],syscall.StringToUTF16(tip))
-    trayReady.Store(d.notify(action))
-}
-func restoreApp() {
-    h:=trayOwner.Load()
-    if h!=0 && windowPID(h)==trayPID.Load() {
-        ui("ShowWindowAsync",h,9)
-        ui("SetForegroundWindow",h)
-    }
+    ok:=d.notify(action)
+    if !ok && action==1 { ok=d.notify(0) }
+    trayReady.Store(ok)
+    if !ok {showOwner(false)}
 }
 
-// Only cache a window identified by a short-lived, per-request title.
-// Never infer the application window from the current dictation target.
-func minimizeApp(marker string) bool {
-    if !trayReady.Load() || len(marker)!=36 || !strings.HasPrefix(marker,"NVH-"){return false}
-    h:=ui("GetForegroundWindow")
-    if h==0{return false}
-    var title [256]uint16
-    user.NewProc("GetWindowTextW").Call(h,uintptr(unsafe.Pointer(&title[0])),uintptr(len(title)))
-    if !strings.HasPrefix(syscall.UTF16ToString(title[:]),marker){return false}
-    pid:=windowPID(h)
-    if pid==0 || ui("GetForegroundWindow")!=h{return false}
-    trayPID.Store(pid)
-    trayOwner.Store(h)
-    // Keep an OS taskbar fallback if Explorer restarts.
-    return ui("ShowWindowAsync",h,6)!=0
+// A window property disappears on HWND destruction, even if Chromium
+// reuses both the HWND and the browser process for a different window.
+func ownerValid() bool {
+    if owner.hwnd==0 || owner.tag==nil || windowPID(owner.hwnd)!=owner.pid {return false}
+    v,_,_:=user.NewProc("GetPropW").Call(owner.hwnd,uintptr(unsafe.Pointer(owner.tag)))
+    return v==uintptr(os.Getpid())
 }
+func showOwner(activate bool) {
+    owner.Lock()
+    defer owner.Unlock()
+    if (!activate && !owner.hidden) || !ownerValid(){return}
+    cmd:=uintptr(8) // SW_SHOWNA on shell failure or server shutdown
+    if activate {cmd=9}
+    if ui("ShowWindowAsync",owner.hwnd,cmd)!=0 {owner.hidden=false}
+    if activate {ui("SetForegroundWindow",owner.hwnd)}
+}
+
+func validMarker(s string) bool {
+    if len(s)!=36 || !strings.HasPrefix(s,"NVH-"){return false}
+    for _,c:=range s[4:] {
+        if !(c>='0' && c<='9' || c>='a' && c<='f'){return false}
+    }
+    return true
+}
+
+// Only the dedicated --app launch receives the desktop capability.
+// A temporary exact title identifies that window without activating it.
+func bindOwner(marker string, hide bool) bool {
+    if !validMarker(marker) || !trayReady.Load(){return false}
+    tag:=str(marker)
+    defer runtime.KeepAlive(tag)
+    h,_,_:=user.NewProc("FindWindowW").Call(0,uintptr(unsafe.Pointer(tag)))
+    if h==0 {
+        // Some browsers append the product name to the app title.
+        h=ui("GetForegroundWindow")
+        if h==0{return false}
+        var title [256]uint16
+        user.NewProc("GetWindowTextW").Call(h,uintptr(unsafe.Pointer(&title[0])),uintptr(len(title)))
+        if !strings.HasPrefix(syscall.UTF16ToString(title[:]),marker+" "){return false}
+    }
+    if ui("IsWindowVisible",h)==0{return false}
+    pid:=windowPID(h)
+    if pid==0{return false}
+    owner.Lock()
+    defer owner.Unlock()
+    if ownerValid() {
+        if owner.hwnd!=h || owner.pid!=pid{return false}
+    } else {
+        ok,_,_:=user.NewProc("SetPropW").Call(h,uintptr(unsafe.Pointer(tag)),uintptr(os.Getpid()))
+        if ok==0{return false}
+        owner.hwnd,owner.pid,owner.tag=h,pid,tag
+    }
+    if !hide{return true}
+    if !trayReady.Load() || !ownerValid() {return false}
+    owner.hidden=ui("ShowWindowAsync",h,0)!=0
+    return owner.hidden
+}
+
+func trayMenu(win uintptr) {
+    menu:=ui("CreatePopupMenu")
+    if menu==0{return}
+    defer ui("DestroyMenu",menu)
+    add:=func(id uintptr,label string) {
+        name:=str(label)
+        user.NewProc("AppendMenuW").Call(menu,0,id,uintptr(unsafe.Pointer(name)))
+    }
+    add(1,"نمایش نوشتا")
+    s:=snapshot()
+    if s.Dictating && s.Mode=="live" {add(2,"لغو دیکته")}
+    var point struct{X,Y int32}
+    user.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&point)))
+    ui("SetForegroundWindow",win)
+    id:=ui("TrackPopupMenu",menu,0x100|0x2|0x8000,uintptr(point.X),uintptr(point.Y),0,win,0)
+    ui("PostMessageW",win,0,0,0)
+    switch id {
+    case 1: showOwner(true)
+    case 2:
+        if now:=snapshot(); now.Job==s.Job && now.Dictating && now.Mode=="live" {cancelCurrent()}
+    }
+}
+func cancelCurrent() {
+    dictation.Lock()
+    defer dictation.Unlock()
+    if dictation.target==0{return}
+    dictation.lost=true
+    dictation.stopping=true
+    // Keep cancellation ordered behind the start event. Never dispatch
+    // a delayed cancel into the next recording.
+    select {
+    case commands<-4: dictation.target=0
+    default: cancelQueued=true
+    }
+}
+var cancelQueued bool // widget thread only
 
 func createCompanion(win uintptr) (*trayData,uintptr) {
     key:=str("TaskbarCreated")
@@ -113,6 +193,11 @@ func (r recovery) matches(now time.Time,window,child uintptr,pid uint32)bool{
 }
 func companionTick(keys *companionKeys,d *trayData,last *string) {
     dictation.Lock()
+    if cancelQueued {
+        if dictation.target==0 {cancelQueued=false} else {
+            select {case commands<-4:dictation.target=0;cancelQueued=false;default:}
+        }
+    }
     if !pendingRecovery.live(time.Now()) || !dictation.Enabled {pendingRecovery=recovery{}}
     waiting:=pendingRecovery.text!="" && !dictation.typing
     recording:=dictation.target!=0

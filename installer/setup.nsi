@@ -58,9 +58,9 @@ Section "Neveshta Voice"
  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
 SectionEnd
-Section /o "Launch Neveshta when I sign in"
+Section /o "Start Neveshta in the notification area at sign-in"
  SetShellVarContext current
- CreateShortcut "$SMSTARTUP\Neveshta Voice.lnk" "$INSTDIR\Neveshta.exe" "" "$INSTDIR\neveshta.ico"
+ CreateShortcut "$SMSTARTUP\Neveshta Voice.lnk" "$INSTDIR\Neveshta.exe" "--tray" "$INSTDIR\neveshta.ico"
 SectionEnd
 Section "Uninstall"
  SetShellVarContext current
