@@ -93,7 +93,7 @@ function create(make, lang) {
   return p;
 }
 const newSession = lang => create((l, err, n) => x.tinyasr_session_new(M, l, x.tinyasr_clock(), BEAM, 1, err, n), lang);
-let span=0,quiet=0;
+let energySum=0,span=0,quiet=0,streamLive=false,heard=false;
 let fileSession = 0;
 function stop() {
   if (!S) return;
@@ -116,7 +116,7 @@ onmessage = async ev => {
     } else if (m.type === "start") {
       stop();
       M = models[m.file];
-      span=quiet=0;S = newSession(m.lang);
+      streamLive=!!m.streamLive;heard=false;energySum=span=quiet=0;S = newSession(m.lang);
     } else if (m.type === "audio" && S) {
       for(let pos=0;pos<m.x.length;pos+=1600){
         const chunk=m.x.subarray(pos,pos+1600);
@@ -125,8 +125,17 @@ onmessage = async ev => {
         span+=chunk.length;
         let energy=0;for(const value of chunk)energy+=value*value;
         quiet=energy<chunk.length*0.000016?quiet+chunk.length:0;
-        if(span>=16000*75 && quiet>=16000*0.9){
-          stop();postMessage({type:'boundary'});S=newSession('fa');span=quiet=0;
+        energySum+=energy;
+        if(ev.some(e=>e.type==="partial" && (e.open.length || e.tail.length)))heard=true;
+        // Look for relative dips, even when room noise never reaches silence.
+        // Bound the wait once speech is recognized. Finalize the session so
+        // later ASR revisions cannot overwrite text already sent to Windows.
+        const liveCut=streamLive && heard && span>=16000*2.5 && (
+          quiet>=16000*0.3 ||
+          energy/chunk.length < energySum/span*(span<16000*3.2?0.035:0.15) ||
+          span>=16000*4);
+        if(liveCut || (span>=16000*75 && quiet>=16000*0.9)){
+          stop();postMessage({type:'boundary',liveCut});S=newSession('fa');energySum=span=quiet=0;heard=false;
         }
       }
       postMessage({type:'consumed',samples:m.x.length});

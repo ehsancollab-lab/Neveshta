@@ -30,3 +30,42 @@ func TestTypeTextStopsWhenFocusMoves(t *testing.T) {
 		t.Fatalf("sent=%d err=%v", sent, err)
 	}
 }
+
+func TestLiveSpacesPersianSuffix(t *testing.T) {
+	var down, up []uint16
+	ctrl := true
+	send := wrapLiveSpaces(func(unit uint16, keyUp bool) bool {
+		if keyUp {
+			up = append(up, unit)
+		} else {
+			down = append(down, unit)
+		}
+		return true
+	}, func() bool { return ctrl })
+	for _, suffix := range []string{" سلام می\u200cکنم", " به شما"} {
+		if err := typeText(suffix, func() bool { return true }, send, func() {}); err != nil {
+			t.Fatal(err)
+		}
+		ctrl = false
+	}
+	const want = "\u2005سلام\u2005می\u200cکنم به شما"
+	if string(utf16.Decode(down)) != want || string(utf16.Decode(up)) != want {
+		t.Fatalf("down=%q up=%q want=%q", string(utf16.Decode(down)), string(utf16.Decode(up)), want)
+	}
+}
+
+func TestLiveSpaceCtrlReleasedMidPair(t *testing.T) {
+	ctrl := true
+	events := 0
+	send := wrapLiveSpaces(func(unit uint16, up bool) bool {
+		if unit != '\u2005' || up != (events == 1) {
+			t.Fatalf("event %d: unit=%U up=%t", events, unit, up)
+		}
+		events++
+		ctrl = false
+		return true
+	}, func() bool { return ctrl })
+	if !send(' ', false) || !send(' ', true) || events != 2 {
+		t.Fatalf("expected a matching pair, got %d events", events)
+	}
+}

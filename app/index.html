@@ -63,7 +63,6 @@
         <div id="liveView">
           <canvas id="wave" height="90" aria-label="شدت صدای دریافتی"></canvas>
           <button id="mic" class="black" disabled><i data-i="mic"></i><span>شروع ضبط</span></button>
-          <button type="button" id="cancelDictation" hidden>توقف بدون درج</button>
           <div id="clock" dir="ltr" hidden></div>
           <div id="source" hidden></div>
         </div>
@@ -75,6 +74,7 @@
             ><button id="export" class="black"><i data-i="download"></i>خروجی گرفتن</button>
           </div>
         </div>
+        <button type="button" id="cancelDictation" hidden>توقف درج</button>
         <div id="status" role="status">در حال آماده‌سازی…</div>
         <div id="saveState" role="alert"></div>
       </article>
@@ -159,6 +159,8 @@
   <output dir="ltr" id="dPreview"></output>
   <label><input id="dHold" role="switch" type="checkbox">فقط وقتی کلید اصلی را نگه می‌دارم ضبط کن</label>
   <p>در حالت عادی یک بار برای شروع و بار دیگر برای توقف بزنید. تا پایان درج، در همان کادر بمانید و تایپ نکنید.</p>
+  <label><input id="dFinalOnly" role="switch" type="checkbox">فقط بعد از پایان ضبط تایپ کن</label>
+  <p>در حالت زنده، عبارت‌های قطعی هنگام صحبت تایپ می‌شوند. توقف، متن قبلی را پاک نمی‌کند. برای میانبر نگه‌داشتنی با Alt، متن در پایان درج می‌شود.</p>
   <label><input id="dOverlay" role="switch" type="checkbox">نمایش نوار شناور ضبط</label>
   <label><input id="dRemember" role="switch" type="checkbox">وضعیت روشن یا خاموش را به خاطر بسپار</label>
   <label for="dDelay">سرعت درج متن</label>
@@ -176,6 +178,7 @@
 <script src="speech.js"></script>
 <script src="icons.js"></script>
     <script src="aac.js"></script>
+    <script src="stream.js"></script>
     <script src="ui.js"></script>
   </body>
 </html>

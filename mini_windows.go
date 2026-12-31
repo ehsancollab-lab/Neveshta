@@ -199,7 +199,7 @@ func widget() {
 		case 0x201:
 			x := l & 0xffff
 			if x >= width-38 && s.Mode != "file" {
-				if s.Mode == "live" && s.Dictating {
+				if s.Mode == "inserting" || (s.Dictating && (s.Mode == "live" || s.Mode == "finish")) {
 					select {
 					case commands <- 4:
 						clicked = s.Job
