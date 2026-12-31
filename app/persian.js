@@ -6,14 +6,14 @@ const PersianWriting = (() => {
     ["تایپ اسکریپت","TypeScript"],["نکست جی اس","Next.js"],["وی اس کد","VS Code"],
     ["کدکس","Codex"],["کلاد کد","Claude Code"],["چت جی پی تی","ChatGPT"],["ای پی آی","API"]
   ];
-  const defaults = () => ({auto:false,light:false,developer:false,numbers:false,project:"",rules:[]});
+  const defaults = () => ({auto:false,commands:false,fillers:false,repeats:false,mixed:false,light:false,developer:false,numbers:false,project:"",rules:[]});
   const letters = s=>s.replace(/[يى]/g,"ی").replace(/ك/g,"ک");
   const key = s=>letters(s).trim().replace(/[ \t\u200c]+/g," ").toLowerCase();
   const fail = s=>{throw Error(s)};
   function validate(v) {
     if(!v || !Array.isArray(v.rules) || v.rules.length>500)fail("حداکثر ۵۰۰ قانون مجاز است.");
     const c=defaults(),seen=new Set();
-    for(const k of ["light","developer","numbers","auto"]) c[k]=v[k]===true;
+    for(const k of ["light","developer","numbers","auto","commands","fillers","repeats","mixed"]) c[k]=v[k]===true;
     if(typeof v.project!=="string" || v.project.length>60)fail("نام پروژه معتبر نیست.");
     c.project=v.project.trim();
     for(const r of v.rules){
@@ -63,6 +63,20 @@ const PersianWriting = (() => {
     return c.numbers?numbers(s):s;
   }
   const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  // Spoken commands are text only. Never interpret generated dictionary values.
+  const marks=new Map([
+    ["نقطه","."],["ویرگول","،"],["کاما","،"],["علامت سوال","؟"],["علامت سؤال","؟"],
+    ["علامت تعجب","!"],["دو نقطه",":"],["نقطه ویرگول","؛"],["خط جدید","\n"],["پاراگراف جدید","\n\n"]
+  ]);
+  const command=new RegExp(boundary+"فرمان[ \\t‌]+("+[...marks.keys()]
+    .sort((a,b)=>b.length-a.length).map(x=>x.replaceAll(" ","[ \\t‌]+").replaceAll("ی","[یيى]").replaceAll("ک","[کك]")).join("|")+")"+end,"gu");
+  function spokenCleanup(s,c){
+    // Use a deliberately small list. Preserve emphasis, negations, names and numbers.
+    if(c.fillers)s=s.replace(/(?<![\p{L}\p{N}_‌])(?:اِ?م{2,}|اِ?ه{2,}|هوممم+)(?:[،,])?[ \t]+(?=\S)/gu,"");
+    if(c.repeats)s=s.replace(/(?<![\p{L}\p{N}_‌])(من|ما|شما|این|اون|که|برای|از|به|در|رو|را|یک)(?:[ \t]+\1)+(?![\p{L}\p{N}_‌])/gu,"$1");
+    if(c.mixed)s=s.replace(/(?<=[آ-ی])(?=[a-zA-Z])|(?<=[a-zA-Z])(?=[آ-ی])/gu," ");
+    return s;
+  }
   function transform(raw,config){
     const c=validate(config);
     if(raw.length>250000)fail("برای ویرایش، متن را به بخش‌های کوتاه‌تر تقسیم کنید.");
@@ -88,11 +102,29 @@ const PersianWriting = (() => {
       }
       return result+clean(s.slice(offset),c);
     }
+    function processPlain(s,followedByLiteral){
+      s=spokenCleanup(s,c);
+      if(!c.commands || !s.includes("فرمان"))return replace(s);
+      let result="",offset=0;
+      for(const m of s.matchAll(command)){
+        const mark=marks.get(key(m[1]));
+        const before=s.slice(offset,m.index).replace(/[ \t]+$/u,"");
+        if(!before && offset>0 && result.endsWith(" "))result=result.slice(0,-1);
+        result+=replace(before)+mark;
+        offset=m.index+m[0].length;
+        if(s[offset]===".")offset++;
+        while(s[offset]===" " || s[offset]==="\t")offset++;
+        if(!mark.includes("\n") && (offset<s.length || followedByLiteral) && !/[\n\r،؟!؛.]/.test(s[offset]))result+=" ";
+        if(result.length>300000)fail("خروجی بیش از حد طولانی است.");
+      }
+      return result+replace(s.slice(offset));
+    }
     // Preserve literal code, links, addresses, technical identifiers and paths.
-    const protectedText=/(`[^`]*`|(?:https?:\/\/|www\.|[A-Za-z]:[\\/]|\/)[^\s]+|(?<!\S)[^\s@]+@[^\s@]+|(?<![A-Za-z_0-9])[A-Za-z_][\w./:+-]*\d[\w./:+-]*)/gu;
+    const protectedText=/(`[^`]*`|(?:https?:\/\/|www\.|[A-Za-z]:[\\/]|\/)[^\s]+|(?<!\S)[^\s@]+@[^\s@]+|(?<![A-Za-z_0-9])[A-Za-z_][\w./:+-]*\d[\w./:+-]*|#\d+|\b\d+(?:\.\d+){2,}\b)/giu;
     let output="";
-    for(const [i,s] of raw.split(protectedText).entries()){
-      output+=i%2?s:replace(s);
+    const parts=raw.split(protectedText);
+    for(const [i,s] of parts.entries()){
+      output+=i%2?s:processPlain(s,i+1<parts.length);
       if(output.length>300000)fail("خروجی بیش از حد طولانی است.");
     }
     return output;

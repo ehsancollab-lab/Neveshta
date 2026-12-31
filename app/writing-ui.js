@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const P=PersianWriting, panel=$("writingDialog"), compare=$("writingCompare");
-  const flags={light:"wLight",numbers:"wNumbers",auto:"wAuto",developer:"wDeveloper"};
+  const flags={commands:"wCommands",fillers:"wFillers",repeats:"wRepeats",mixed:"wMixed",light:"wLight",numbers:"wNumbers",auto:"wAuto",developer:"wDeveloper"};
   let saved=P.defaults(), draft, revision=0, editing=-1, review, initial;
   const error=text=>$("wError").textContent=text;
   const attempt=fn=>async()=>{
@@ -50,7 +50,7 @@
   window.writingFinal=text=>{
     if(!saved.auto)return text;
     const result=P.transform(text,saved);
-    if(result.length>10000)throw Error();
+    if(!result.trim() || result.length>10000)throw Error();
     return result;
   };
   $("wTech").textContent=P.builtins.map(([a,b])=>a+" ← "+b).join("، ");

@@ -72,9 +72,17 @@ setTimeout(async()=>{
  $("wSample").value="نوشتا";
  $("wSample").oninput();
  check($("wPreview").textContent==="Neveshta","rule preview");
+ for(const id of ["wCommands","wMixed","wFillers","wRepeats"]){
+   check(!$(id).checked,"writing opt-in "+id);
+   $(id).click();
+ }
+ $("wSample").value="اممم من من باReact فرمان نقطه";
+ $("wSample").oninput();
+ check($("wPreview").textContent==="من با React.","spoken cleanup preview");
  $("wAuto").checked=true;
  await $("wSave").onclick();
  check(window.writingFinal("نوشتا")==="Neveshta","saved dictionary");
+ check(window.writingFinal("اممم من من باReact فرمان نقطه")==="من با React.","saved speech options");
  $("writingReview").click();
  check($("writingCompare").open && $("wRaw").value==="نوشتا" && $("wEdited").value==="Neveshta","compare");
  $("wApply").click();
