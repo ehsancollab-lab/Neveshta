@@ -159,7 +159,10 @@ func main() {
 				if r.Header.Get("X-Desktop-Key")!=token || !bindOwner(r.Header.Get("X-Window-Marker"),r.URL.Path==path+"dictation/minimize") { w.WriteHeader(409);return }
 				w.WriteHeader(204)
 				return
-			case path+"dictation/audio":
+			case path+"dictation/writing":
+                writingSettings(w,r)
+                return
+            case path+"dictation/audio":
                 audioSettings(w,r)
                 return
             case path + "dictation/settings":
