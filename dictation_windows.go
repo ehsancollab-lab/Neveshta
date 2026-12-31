@@ -396,6 +396,9 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		n, _, _ := user.NewProc("SendInput").Call(1, uintptr(unsafe.Pointer(&event)), unsafe.Sizeof(event))
 		return n == 1
 	}
+	if req.More && p.Hold && p.Mods&2 != 0 {
+		send = wrapLiveSpaces(send, func() bool { return keyDown(17) })
+	}
 	switch typeText(suffix, focused, send, func() { time.Sleep(time.Duration(p.Delay) * time.Millisecond) }) {
 	case errFocusChanged:
 		http.Error(w, "partial", 409)
