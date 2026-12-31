@@ -98,14 +98,16 @@ const PersianWriting = (() => {
     return output;
   }
   function csvRules(text){
-    const rows=[];let row=[],cell="",quoted=false;
+    const rows=[];let row=[],cell="",quoted=false,closed=false;
     for(let i=0;i<text.length;i++){
       const ch=text[i];
+      if(closed && ch!=="," && ch!=="\n")fail("بعد از گیومه جداکننده لازم است.");
       if(ch==='"'){
+        if(!quoted && cell)fail("گیومه داخل ستون CSV معتبر نیست.");
         if(quoted && text[i+1]==='"'){cell+='"';i++;}
-        else quoted=!quoted;
+        else {closed=quoted;quoted=!quoted;}
       }else if(!quoted && (ch==="," || ch==="\n")){
-        row.push(cell);cell="";
+        row.push(cell);cell="";closed=false;
         if(ch==="\n"){rows.push(row);row=[];}
       }else cell+=ch;
     }
@@ -114,7 +116,8 @@ const PersianWriting = (() => {
     return rows.filter(r=>r.some(Boolean)).map(r=>{
       if(r.length!==2 && r.length!==5)fail("ستون‌های CSV معتبر نیستند.");
       const [from,to,type="word",scope="",enabled="1"]=r;
-      return {from,to,type,scope,enabled:enabled!=="0"};
+      if(enabled!=="0" && enabled!=="1")fail("ستون فعال‌سازی باید 0 یا 1 باشد.");
+      return {from,to,type,scope,enabled:enabled==="1"};
     });
   }
   function csv(c){

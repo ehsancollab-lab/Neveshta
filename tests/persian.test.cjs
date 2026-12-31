@@ -43,3 +43,13 @@ test("import cannot enable automatic changes",()=>{
  assert.equal(c.auto,false);
  assert.throws(()=>run("x",{rules:[rule("","x")]}));
 });
+test("malformed CSV never silently enables a rule",()=>{
+ for(const csv of ['a,b,word,,false','"a"b,c','a,b"c"','"a,b']) {
+   assert.throws(()=>P.importRules(csv,P.defaults(),true));
+ }
+});
+test("reject oversized or ambiguous dictionaries",()=>{
+ assert.throws(()=>run("x",{rules:Array.from({length:501},(_,i)=>rule(String(i),"x"))}));
+ assert.throws(()=>run("x",{rules:[rule("گیت هاب","A"),rule("گیت‌هاب","B")]}));
+ assert.throws(()=>run("x".repeat(250001)));
+});

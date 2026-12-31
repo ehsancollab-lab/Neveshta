@@ -17,6 +17,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "neveshta-ui-"));
 const file = path.join(dir, "check.html");
 const stub = `
 const $=id=>document.getElementById(id),say=console.log;
+const job=null,selected={kind:"live"},out={value:"نوشتا",oninput(){selected.text=this.value}};
 const dictationPost=async(_,v)=>_==="writing"?Response.json({Revision:v.Read?0:1,Data:null}):v.Read?Response.json({Enabled:false,Mods:6,Key:32,Delay:20,Overlay:true}):v.Key===65?new Response("conflict",{status:409}):new Response(null,{status:204});
 `;
 const test = `
@@ -74,6 +75,13 @@ setTimeout(async()=>{
  $("wAuto").checked=true;
  await $("wSave").onclick();
  check(window.writingFinal("نوشتا")==="Neveshta","saved dictionary");
+ $("writingReview").click();
+ check($("writingCompare").open && $("wRaw").value==="نوشتا" && $("wEdited").value==="Neveshta","compare");
+ $("wApply").click();
+ check(selected.text==="Neveshta" && selected.raw==="نوشتا","apply and retain raw");
+ $("writingReview").click();
+ $("wRestore").click();
+ check(selected.text==="نوشتا" && !$("writingCompare").open,"restore raw");
  document.body.dataset.result="pass";
 },50);
 `;
@@ -81,4 +89,4 @@ fs.writeFileSync(file,html+"<style>"+read("style.css")+read("controls.css")+"</s
 const run=spawnSync(chrome,["--headless","--disable-gpu","--no-first-run","--user-data-dir="+path.join(dir,"profile"),"--virtual-time-budget=2000","--dump-dom",pathToFileURL(file).href],{encoding:"utf8",timeout:45000});
 assert.equal(run.status,0,String(run.error||run.stderr));
 assert(run.stdout.includes('data-result="pass"'),run.stdout.match(/data-failure="[^"]+"/)?.[0] || run.stderr);
-console.log("PASS compiled controls, conflict, hold, reset and speech form");
+console.log("PASS compiled controls, conflict, hold, reset speech form, writing preview, apply and restore");
