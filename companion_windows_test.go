@@ -64,3 +64,17 @@ func TestTrayNativeWindowLifecycle(t *testing.T) {
     user.NewProc("RemovePropW").Call(h,uintptr(unsafe.Pointer(title)))
     if ownerValid(){t.Fatal("stale handle accepted")}
 }
+
+func TestPreferencesRoundTrip(t *testing.T) {
+    t.Setenv("LocalAppData", t.TempDir())
+    a:=positions{}
+    if err:=a.save("display2",rect{left:-1900,top:40},rect{right:-320,top:140});err!=nil{t.Fatal(err)}
+    var restored positions
+    if err:=readLocal("positions.json",&restored);err!=nil{t.Fatal(err)}
+    if got:=restored.lookup("display2",rect{left:10,top:5});got.right!=1590 || got.top!=105{t.Fatal(got)}
+    if restored.lookup("other",rect{})!=(rect{}){t.Fatal("position leaked to another display")}
+    opts:=audioOptions{"mic-id",true}
+    if err:=storeLocal("audio.json",opts);err!=nil{t.Fatal(err)}
+    var got audioOptions
+    if err:=readLocal("audio.json",&got);err!=nil || got!=opts{t.Fatal(err,got)}
+}

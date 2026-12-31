@@ -64,7 +64,8 @@ func widget() {
 	var meters [2][14]int
 	const white = 0xffffff
 	const red = 0x2c2cd3
-	paint := func() {
+	var keys companionKeys
+    paint := func() {
 		var ps struct {
 			dc              uintptr
 			erase           int32
@@ -102,7 +103,8 @@ func widget() {
 		label(width-34, 28, "×")
 		if s.Mode == "inserting" || s.Mode == "success" || s.Mode == "failure" {
 			caption := map[string]string{"inserting": "در حال درج متن…", "success": "ارسال کلیدها تمام شد", "failure": "درج کامل نشد · متن در نوشتا است"}
-			label(10, 225, caption[s.Mode])
+			if s.Mode=="failure" && keys.retry {caption["failure"]="همان کادر · Alt + Shift + Z"}
+            label(10, 225, caption[s.Mode])
 		} else if s.Mode == "file" {
 			label(40, 78, clock)
 			label(126, 116, fmt.Sprintf("تبدیل فایل  %d٪", s.Percent))
@@ -148,7 +150,8 @@ func widget() {
 		gd("DeleteObject", bmp)
 		gd("DeleteDC", dc)
 	}
-	anchors:=make(map[uintptr]rect)
+	anchors:=positions{}
+    if readLocal("positions.json",&anchors)!=nil || anchors==nil {anchors=positions{}}
 	var monitor uintptr
 	refresh := func() {
 		stateLock.Lock()
@@ -173,7 +176,8 @@ func widget() {
 		if size != width || !showing {
 			width = size
 			if !showing { monitor=ui("MonitorFromWindow",ui("GetForegroundWindow"),2) }
-			x,y:=position(monitorWork(monitor,area),anchors[monitor],int32(width))
+			work:=monitorWork(monitor,area)
+            x,y:=position(work,anchors.lookup(monitorID(monitor),work),int32(width))
 			ui("SetWindowPos", win, ^uintptr(0), uintptr(x), uintptr(y), width, 40, 0x10)
 			region := gd("CreateRoundRectRgn", 0, 0, width+1, 41, 40, 40)
 			ui("SetWindowRgn", win, region, 1)
@@ -184,7 +188,7 @@ func widget() {
 	}
 	tray, explorerRestart := createCompanion(win)
 	defer tray.notify(2)
-	var keys companionKeys
+	
 	var lastTip string
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		if explorerRestart!=0 && m==explorerRestart {tray.update(0,lastTip);return 0}
@@ -240,7 +244,7 @@ func widget() {
 			var bounds rect
 			if ok,_,_:=user.NewProc("GetWindowRect").Call(h,uintptr(unsafe.Pointer(&bounds)));ok!=0 {
 				monitor=ui("MonitorFromWindow",h,2)
-				anchors[monitor]=bounds
+				_ = anchors.save(monitorID(monitor),monitorWork(monitor,area),bounds)
 			}
 			return 0
 		case 0x10:

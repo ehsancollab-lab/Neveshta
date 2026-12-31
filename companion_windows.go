@@ -236,7 +236,7 @@ func retryInsertion() {
     }
 }
 
-// Store the last drag position per monitor for this session. Keep the
+// Store the last drag position per monitor relative to the work area. Keep the
 // right edge anchored when switching from the recorder to the status bar.
 type monitorInfo struct {
     Size uint32
