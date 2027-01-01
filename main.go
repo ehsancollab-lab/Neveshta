@@ -98,18 +98,25 @@ func main() {
 	host := l.Addr().String()
 	url := "http://" + host + path
 	handler := http.StripPrefix(path, http.FileServer(http.FS(root)))
-	timer := time.AfterFunc(180*time.Second, func() { os.Exit(0) })
+	desktopKey := make([]byte,16)
+	if _,err:=rand.Read(desktopKey);err!=nil {panic(err)}
+	token:=fmt.Sprintf("%x",desktopKey)
+	desktopURL:=url+"#desktop="+token
+	if len(os.Args)==2 && os.Args[1]=="--tray" {desktopURL+="&tray=1"}
+	timer := time.AfterFunc(180*time.Second, func() { showOwner(false);os.Exit(0) })
 	srv := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || !strings.HasPrefix(r.URL.Path, path) {
 			http.NotFound(w, r)
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == path+"closed" && r.Header.Get("Origin") == "http://"+host {
+			showOwner(false)
 			stateLock.Lock()
 			state = State{}
 			stateLock.Unlock()
 			dictation.Lock()
 			dictation.target = 0
+			pendingRecovery = recovery{}
 			dictation.Unlock()
 			w.WriteHeader(204)
 			return
@@ -154,7 +161,14 @@ func main() {
 		}
 		if r.Method == "POST" && r.Header.Get("Origin") == "http://"+host && r.Header.Get("X-Transcript") == "dictation" {
 			switch r.URL.Path {
-			case path + "dictation/settings":
+			case path + "dictation/minimize",path+"dictation/attach":
+				if r.Header.Get("X-Desktop-Key")!=token || !bindOwner(r.Header.Get("X-Window-Marker"),r.URL.Path==path+"dictation/minimize") { w.WriteHeader(409);return }
+				w.WriteHeader(204)
+				return
+			case path+"dictation/audio":
+                audioSettings(w,r)
+                return
+            case path + "dictation/settings":
 				dictationSettings(w, r)
 				return
 			case path + "dictation/cancel":
@@ -210,7 +224,7 @@ func main() {
 			if dir == "" {
 				continue
 			}
-			if exec.Command(filepath.Join(dir, browser), "--app="+url, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--window-size=1360,880").Start() == nil {
+			if exec.Command(filepath.Join(dir, browser), "--app="+desktopURL, "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--window-size=1360,880").Start() == nil {
 				select {}
 			}
 		}

@@ -40,7 +40,13 @@ function createDictationStream(session, post) {
       if(cancelled)return cancelled;
       if(!error)await send(normalize(text),false);
       if(error){
-        await cancel().catch(()=>{});
+        if(error.headers.get("X-Recovery")==="available"){
+          // Only a confirmed zero-input failure can offer the complete transcript.
+          const reply=await post("cancel",{session,recoveryText:normalize(text)});
+          if(reply.ok && reply.headers.get("X-Recovery")==="ready"){
+            return new Response(await error.text(),{status:409,headers:{"X-Recovery":"ready"}});
+          }
+        }else await cancel().catch(()=>{});
         return error;
       }
       return new Response(null,{status:204});

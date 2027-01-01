@@ -678,7 +678,8 @@ function finish(msg = "") {
       const reason=r.ok?"":(await r.text()).trim();
       if(feedback!==indicator)return;
       indicator.mode=r.ok&&insert&&!task.cancelled?"success":"failure";
-      if(!r.ok)say((reasons[reason]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
+      if(!r.ok && r.headers.get("X-Recovery")==="ready")say(reasons[reason]+" به همان کادر برگردید و تا یک دقیقه Alt + Shift + Z بزنید.");
+      else if(!r.ok)say((reasons[reason]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
     }).catch(()=>{
       indicator.mode="failure";
       if(feedback===indicator)say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید.");

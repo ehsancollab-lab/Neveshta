@@ -10,6 +10,7 @@ SetCompressor /SOLID zlib
 !define MUI_UNICON "..\brand\neveshta.ico"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Neveshta.exe"
 !insertmacro MUI_PAGE_FINISH
@@ -29,7 +30,8 @@ Function .onInit
  ${EndIf}
  SetRegView 64
 FunctionEnd
-Section
+Section "Neveshta Voice"
+ SectionIn RO
  SetShellVarContext current
  SetOutPath "$INSTDIR"
  File "..\out\Neveshta.exe"
@@ -56,7 +58,13 @@ Section
  WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
  WriteRegDWORD HKCU "${KEY}" "NoModify" 1
 SectionEnd
+Section /o "Start Neveshta in the notification area at sign-in"
+ SetShellVarContext current
+ CreateShortcut "$SMSTARTUP\Neveshta Voice.lnk" "$INSTDIR\Neveshta.exe" "--tray" "$INSTDIR\neveshta.ico"
+SectionEnd
 Section "Uninstall"
+ SetShellVarContext current
+ Delete "$SMSTARTUP\Neveshta Voice.lnk"
  SetShellVarContext current
  SetRegView 64
  Delete "$DESKTOP\Neveshta Voice.lnk"
