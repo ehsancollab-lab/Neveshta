@@ -228,7 +228,7 @@ func retryInsertion() {
     pendingRecovery=recovery{}
     dictation.Unlock()
     defer func(){dictation.Lock();dictation.typing=false;dictation.Unlock()}()
-    reason:=deliverText(context.Background(),r.text,h,r.child,r.pid,p,false)
+    reason:=deliverText(context.Background(),r.text,h,r.child,r.pid,p,0,false)
     if reason!="" && reason!="partial" && reason!="blocked" {
         dictation.Lock()
         if dictation.Enabled && r.live(time.Now()){pendingRecovery=r}

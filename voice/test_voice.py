@@ -49,4 +49,44 @@ class Tests(unittest.TestCase):
             self.assertIs(runtime.model.conds,runtime.builtin)
         self.assertEqual(seen,[(runtime.builtin,"synthetic.wav"),(runtime.builtin,None)])
 
+    def test_natural_presets_and_filter(self):
+        import numpy as np
+        from io import BytesIO
+        import wave
+        runtime=mock.Mock()
+        runtime.synth.return_value=np.full(2400,.1,dtype=np.float32)
+        with mock.patch.object(engine,"human_ready",return_value=True), mock.patch.dict(voice.ENGINES,{},clear=True), mock.patch.object(engine,"Studio",return_value=runtime), mock.patch.object(engine,"warm_audio",wraps=engine.warm_audio) as warm:
+            request=dict(model="studio",voice="human-d",text="سلام! خوبی؟",device="cpu")
+            data=voice.generate(request)
+            runtime.synth.assert_called_once_with("سلام! خوبی?",str(engine.human_path("human-d")),1,0,.52,natural=True)
+            warm.assert_not_called()
+            voice.generate(dict(request,audio_filter="c"))
+            warm.assert_called_once()
+            with wave.open(BytesIO(data)) as w:
+                self.assertEqual(w.getnframes(),2400)
+        for invalid in (dict(voice="wrong"),dict(audio_filter="bad"),dict(reference="private.wav",consent=True)):
+            with self.assertRaises(ValueError):
+                voice.generate(dict(request,**invalid))
+        with mock.patch.object(engine,"human_ready",return_value=False):
+            with self.assertRaisesRegex(RuntimeError,"Install Studio"):
+                voice.generate(request)
+
+    def test_natural_sampling(self):
+        runtime=engine.Studio.__new__(engine.Studio)
+        runtime.builtin=object()
+        runtime.model=mock.Mock()
+        runtime.synth("سلام","reference.wav",1,0,.52,natural=True)
+        kw=runtime.model.generate.call_args.kwargs
+        self.assertEqual((kw["cfg_weight"],kw["temperature"],kw["exaggeration"],kw["repetition_penalty"]),(.32,.64,.52,1.6))
+        self.assertIs(runtime.model.conds,runtime.builtin)
+
+    def test_warm_duration_and_bounded_signal(self):
+        import numpy as np
+        x=(.2*np.sin(np.arange(24000)*2*np.pi*180/24000)).astype(np.float32)
+        y=engine.warm_audio(x)
+        self.assertEqual(len(x),len(y))
+        self.assertTrue(np.isfinite(y).all())
+        self.assertLessEqual(float(np.abs(y).max()),.951)
+        self.assertFalse(np.array_equal(x,y))
+
 if __name__=="__main__":unittest.main()
