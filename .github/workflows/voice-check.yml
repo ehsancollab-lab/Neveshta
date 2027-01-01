@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      publish_preview:
-        description: Publish Preview 3 after local installer qualification
-        required: true
-        default: false
-        type: boolean
 permissions:
   contents: read
 env:
@@ -110,24 +104,3 @@ jobs:
         with:
           name: studio-smoke
           path: studio-smoke.wav
-  release:
-    needs: [contracts, studio]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_preview && github.ref == 'refs/heads/main' && github.repository == 'hamedtkd/Neveshta'
-    runs-on: windows-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-preview
-          path: candidate
-      - name: Publish verified preview installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $setup = Get-ChildItem candidate -Recurse -Filter "*Setup*.exe" | Select-Object -First 1
-          if (!$setup) {throw "Missing installer"}
-          $checksum = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$checksum  $($setup.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
-          gh release create v3.1.0-preview.3 "$($setup.FullName)" SHA256SUMS.txt --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --title "Neveshta Voice 3.1.0 Preview 3" --notes "Unofficial Windows x64 fork. Configurable global dictation checks the original Windows editor before typing. Unsupported editors retain the transcript. Includes hold-to-talk, optional overlay, RTL dialogs and synthetic Persian presets. Studio now defaults to the built-in voice without a personal recording. Select a custom WAV only with consent. The desktop checks installed files and offers CPU or CUDA. Studio can be slow and a low-memory GPU may underperform CPU. Verify SHA256SUMS.txt before installing the unsigned EXE. Install Python 3.11 x64 and run the Fast or Studio setup as described in Voice.md for speech synthesis. GPU compatibility, cross-app hotkeys and listening quality depend on your setup. The AAC window selector applies to raw ADTS streams only."
-          if ($LASTEXITCODE) {throw "Release failed"}

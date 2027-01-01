@@ -1,7 +1,4 @@
-# Phase 1 — isolated Windows acceptance
-
-Based on the PR 3 snapshot b0d5b888. Do not merge this branch into PR 3.
-Reconcile with the final Preview 3 changes before targeting main.
+# Windows acceptance notes
 
 - Launch at sign-in is an optional installer component using --tray. The browser may appear briefly during startup. Disable via Windows Startup Apps or remove the Neveshta Voice shortcut from shell:startup. Uninstall removes it. No administrator access needed.
 - Use پنهان کردن کنار ساعت in the dedicated browser app, verify the taskbar item disappears, then click the notification icon to restore. Right-click for the restore/cancel menu. Test Explorer restart and unavailable tray. Ordinary browser launches must not expose the hide button. Closing the browser window ends the UI session.

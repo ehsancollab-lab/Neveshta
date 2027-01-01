@@ -1,11 +1,3 @@
-# Community fork — experimental Voice extension
-
-This unofficial fork adds local TTS; see [Voice setup and agent usage](Voice.md). The upstream installer link below is unchanged and **does not contain these extensions**. Find the experimental Windows builds in [fork releases](https://github.com/hamedtkd/Neveshta/releases).
-
-برای تولید گفتار با صدای عادی، در «تبدیل متن به صدا» موتور استودیویی را انتخاب کنید. فایل WAV و اجازهٔ صاحب صدا فقط برای صدای دلخواه لازم‌اند.
-
-برای تبدیل ضبط‌های طولانی تلگرام، «آپلود فایل» را باز کنید و مدت هر بخش AAC را انتخاب کنید. فایل اصلی تغییر نمی‌کند و متن بخش‌ها پشت سر هم ذخیره می‌شود. این قابلیت برای فایل‌های AAC با ساختار ADTS است.
-
 <div align="center">
   <img src="docs/social-preview.png" width="100%" alt="Neveshta — Offline Persian speech-to-text for Windows">
   <h1>Neveshta</h1>
@@ -14,6 +6,14 @@ This unofficial fork adds local TTS; see [Voice setup and agent usage](Voice.md)
   <a href="https://github.com/ehsancollab-lab/Neveshta/releases/download/v3.0.1/Neveshta-Setup-3.0.1-x64.exe"><img src="https://img.shields.io/badge/Download_for_Windows_x64-0B53F5?style=for-the-badge" alt="Download for Windows x64"></a>
   <p><a href="https://github.com/ehsancollab-lab/Neveshta/releases">All releases</a> · Windows 10/11 · Version 3.0.1 (Preview) · <a href="LICENSE">GPL-3.0-or-later</a></p>
 </div>
+
+### [Voice setup and usage](Voice.md)
+
+The v3.0.1 installer predates the Voice features.
+
+برای تولید گفتار با صدای عادی، در «تبدیل متن به صدا» موتور استودیویی را انتخاب کنید. فایل WAV و اجازهٔ صاحب صدا فقط برای صدای دلخواه لازم‌اند.
+
+برای تبدیل ضبط‌های طولانی تلگرام، «آپلود فایل» را باز کنید و مدت هر بخش AAC را انتخاب کنید. فایل اصلی تغییر نمی‌کند و متن بخش‌ها پشت سر هم ذخیره می‌شود. این قابلیت برای فایل‌های AAC با ساختار ADTS است.
 
 Neveshta turns Persian speech into editable text on your own computer. Transcribe meetings, voice notes and audio files without uploading your recordings to a cloud service or creating an account. The Persian recognition model is bundled with the application.
 
