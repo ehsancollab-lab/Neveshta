@@ -328,7 +328,7 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		if req.Session != dictation.session || dictation.target == 0 {
 			return
 		}
-		if !req.More && !dictation.recoverable {
+		if !req.More {
 			dictation.target = 0
 			dictation.sent = ""
 			return
@@ -351,9 +351,15 @@ func dictationInsert(w http.ResponseWriter, r *http.Request) {
 		reason := deliverText(r.Context(), suffix, target, child, pid, p, req.Session, req.More)
 		if reason != "" {
 			dictation.Lock()
-			if (reason == "focus" || reason == "held") && dictation.target == target && dictation.session == req.Session && dictation.sent == "" && r.Context().Err() == nil {
-				dictation.recoverable = true
-				w.Header().Set("X-Recovery", "available")
+			if (reason == "focus" || reason == "held") && req.Session != 0 && dictation.Enabled && dictation.target == target && dictation.session == req.Session && dictation.sent == "" && r.Context().Err() == nil {
+				if req.More {
+					// Wait for the completed transcript before offering a live retry.
+					dictation.recoverable = true
+					w.Header().Set("X-Recovery", "available")
+				} else {
+					pendingRecovery = recovery{req.Text, target, child, pid, time.Now().Add(time.Minute)}
+					w.Header().Set("X-Recovery", "ready")
+				}
 			}
 			dictation.Unlock()
 			http.Error(w, reason, 409)
