@@ -302,6 +302,7 @@ function dialog(type, i) {
 }
 
 function count() {
+  $("writingReview").hidden=!!job || !selected || selected.kind==="folder";
   copy.disabled = $("export").disabled = !out.value.trim();
   $("editor").hidden = selected?.kind === "folder" || (!selected && !out.value);
   $("count").textContent = fa(out.value.trim() ? out.value.trim().split(/\s+/).length : 0) + " کلمه";
@@ -663,7 +664,18 @@ function finish(msg = "") {
   $("cancelDictation").hidden=true;
   if (dictating) {
     dictating=false;
-    const text=out.value.trim();
+    let text=out.value.trim();
+    if(text && !msg && !notice && prefs?.FinalOnly!==false && window.writingFinal){
+      try {
+        const edited=window.writingFinal(text);
+        if(edited!==text){
+          job.raw=out.value;
+          job.text=out.value=edited;
+          save(job);
+          text=edited;
+        }
+      } catch {notice="اصلاح متن کامل نشد. متن خام را بررسی کنید.";}
+    }
     const insert=!!(text && !msg && !notice);
     const indicator=feedback={job:job.id,hidden:!!prefs?.Overlay,mode:"inserting"};
     const task={stream:outputStream,cancelled:false};

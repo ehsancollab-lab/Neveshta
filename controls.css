@@ -143,3 +143,20 @@ dialog .row button.danger:hover:enabled {background:#a51d29}
 #speechDialog textarea {max-height:22vh}
 #speechDialog #modelState {color:#32614d}
 dialog [hidden] {display:none!important}
+
+#writingDialog,#writingCompare {width:min(580px,94vw);line-height:1.75}
+.writing-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px}
+#writingDialog label:has(input[type=checkbox]),#wRules>div {display:flex;align-items:center;gap:8px}
+#writingDialog textarea,#writingCompare textarea,#wPreview {display:block;width:100%;margin:6px 0;padding:10px;border:1px solid var(--field-line);border-radius:10px;resize:vertical;line-height:1.8}
+#writingDialog p {color:#505967;font-size:13px;margin:6px 0}
+#writingDialog hr {border:none;border-top:1px solid var(--line);margin:18px 0}
+#writingDialog .row,#writingCompare .row {margin-top:12px}
+#writingDialog #wError {color:var(--red)}
+#wRules {overflow:auto;max-height:210px}
+#wRules>div {border-bottom:1px solid var(--line);padding:5px 0}
+#wRules span {flex:1;overflow-wrap:anywhere;white-space:pre-line}
+#wRules button {flex:none;padding:0 6px}
+#wFrom,#writingDialog details {margin-top:10px}
+#wPreview {background:#f7f9fc;white-space:pre-wrap;overflow-wrap:anywhere}
+#wPreview:empty,.mini #writingOpen,.mini #audioOpen,.mini #minimizeVoice {display:none}
+#tools {flex-wrap:wrap}

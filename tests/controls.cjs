@@ -1,5 +1,5 @@
 // Exercise compiled styles and the actual settings handlers in Windows Chrome.
-// Only the native hotkey service is stubbed here.
+// The native settings service is stubbed here.
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -17,7 +17,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "neveshta-ui-"));
 const file = path.join(dir, "check.html");
 const stub = `
 const $=id=>document.getElementById(id),say=console.log;
-const dictationPost=async(_,v)=>v.Read?Response.json({Enabled:false,Mods:6,Key:32,Delay:20,Overlay:true}):v.Key===65?new Response("conflict",{status:409}):new Response(null,{status:204});
+const job=null,selected={kind:"live"},out={value:"نوشتا",oninput(){selected.text=this.value}};
+const dictationPost=async(_,v)=>_==="writing"?Response.json({Revision:v.Read?0:1,Data:null}):v.Read?Response.json({Enabled:false,Mods:6,Key:32,Delay:20,Overlay:true}):v.Key===65?new Response("conflict",{status:409}):new Response(null,{status:204});
 `;
 const test = `
 setTimeout(async()=>{
@@ -62,11 +63,38 @@ setTimeout(async()=>{
  check($("speechModel").offsetHeight===42,"select");
  $("speechClose").click(); $("abortSpeech").click();
  check(!$("speechDialog").open && !$("stopSpeech").open,"confirmed close");
+ check(window.writingFinal("نوشتا")==="نوشتا","raw by default");
+ $("writingOpen").click();
+ check($("writingDialog").open,"writing dialog");
+ $("wFrom").value="نوشتا";
+ $("wTo").value="Neveshta";
+ await $("wAdd").onclick();
+ $("wSample").value="نوشتا";
+ $("wSample").oninput();
+ check($("wPreview").textContent==="Neveshta","rule preview");
+ for(const id of ["wCommands","wMixed","wFillers","wRepeats"]){
+   check(!$(id).checked,"writing opt-in "+id);
+   $(id).click();
+ }
+ $("wSample").value="اممم من من باReact فرمان نقطه";
+ $("wSample").oninput();
+ check($("wPreview").textContent==="من با React.","spoken cleanup preview");
+ $("wAuto").checked=true;
+ await $("wSave").onclick();
+ check(window.writingFinal("نوشتا")==="Neveshta","saved dictionary");
+ check(window.writingFinal("اممم من من باReact فرمان نقطه")==="من با React.","saved speech options");
+ $("writingReview").click();
+ check($("writingCompare").open && $("wRaw").value==="نوشتا" && $("wEdited").value==="Neveshta","compare");
+ $("wApply").click();
+ check(selected.text==="Neveshta" && selected.raw==="نوشتا","apply and retain raw");
+ $("writingReview").click();
+ $("wRestore").click();
+ check(selected.text==="نوشتا" && !$("writingCompare").open,"restore raw");
  document.body.dataset.result="pass";
 },50);
 `;
-fs.writeFileSync(file,html+"<style>"+read("style.css")+read("controls.css")+"</style><script>"+read("dialogs.js")+"\n"+read("speech.js")+"\n"+stub+script+test+"</script>");
+fs.writeFileSync(file,html+"<style>"+read("style.css")+read("controls.css")+"</style><script>"+read("dialogs.js")+"\n"+read("speech.js")+"\n"+stub+script+"\n"+read("persian.js")+"\n"+read("writing-ui.js")+"\n"+test+"</script>");
 const run=spawnSync(chrome,["--headless","--disable-gpu","--no-first-run","--user-data-dir="+path.join(dir,"profile"),"--virtual-time-budget=2000","--dump-dom",pathToFileURL(file).href],{encoding:"utf8",timeout:45000});
 assert.equal(run.status,0,String(run.error||run.stderr));
 assert(run.stdout.includes('data-result="pass"'),run.stdout.match(/data-failure="[^"]+"/)?.[0] || run.stderr);
-console.log("PASS compiled controls, conflict, hold, reset and speech form");
+console.log("PASS compiled controls, conflict, hold, reset speech form, writing preview, apply and restore");

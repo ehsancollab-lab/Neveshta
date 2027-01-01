@@ -16,7 +16,7 @@
       <div class="dictation-toggle">
         <label><input id="dictationEnabled" role="switch" type="checkbox" disabled>تایپ صوتی سراسری</label>
         <button id="dictationOpen" disabled aria-label="تنظیمات تایپ صوتی"><bdi id="dictationKeys" dir="ltr"></bdi>تنظیمات</button>
-      </div><button id="audioOpen"><span>میکروفون و بازخورد صوتی</span></button><button id="minimizeVoice" hidden class="text-sm"><span>پنهان کردن کنار ساعت</span></button><nav id="list"></nav>
+      </div><button id="writingOpen" disabled><span>نگارش و واژه‌نامه</span></button><button id="audioOpen"><span>میکروفون و بازخورد صوتی</span></button><button id="minimizeVoice" hidden class="text-sm"><span>پنهان کردن کنار ساعت</span></button><nav id="list"></nav>
       <button class="bottom" title="درباره نرم افزار">
         <i data-i="disk"></i><span>درباره نرم افزار</span>
       </button>
@@ -70,7 +70,7 @@
           <textarea id="out" readonly aria-label="متن گفتار" spellcheck="false"></textarea>
           <div class="row" id="tools">
             <span id="count"></span
-            ><button id="copy" disabled><i data-i="copy"></i><span>کپی متن</span></button
+            ><button id="writingReview" hidden>مقایسهٔ نگارش</button><button id="copy" disabled><i data-i="copy"></i><span>کپی متن</span></button
             ><button id="export" class="black"><i data-i="download"></i>خروجی گرفتن</button>
           </div>
         </div>
@@ -185,6 +185,48 @@
   <p id="micMessage" role="status"></p>
   <div class="row"><button id="micSave" class="black">ذخیره</button><button id="micDismiss">انصراف</button></div>
 </dialog>
+<dialog id="writingDialog" aria-labelledby="writingTitle">
+  <h2 id="writingTitle">نگارش فارسی و واژه‌نامه</h2>
+  <div class="writing-grid">
+    <label><input id="wLight" type="checkbox">فاصله‌گذاری و علائم فارسی</label>
+    <label><input id="wNumbers" type="checkbox">اعداد فارسی، ساعت و تاریخ</label>
+    <label><input id="wDeveloper" type="checkbox">واژه‌های برنامه‌نویسی</label>
+    <label><input id="wMixed" type="checkbox">فاصله بین فارسی و انگلیسی</label>
+    <label><input id="wFillers" type="checkbox">حذف مکث‌هایی مثل «اممم»</label>
+    <label><input id="wRepeats" type="checkbox">حذف تکرارهایی مثل «من من»</label>
+    <label><input id="wCommands" type="checkbox">فرمان‌های نگارشی</label>
+    <label><input id="wAuto" type="checkbox">اعمال روی دیکتهٔ نهایی</label>
+  </div>
+  <details><summary>راهنمای فرمان‌های نگارشی</summary>
+    <p>بگویید «سلام فرمان ویرگول حالت چطوره فرمان علامت سوال» تا «سلام، حالت چطوره؟» نوشته شود.</p>
+    <p>بعد از «فرمان» می‌توانید نقطه، ویرگول، کاما، دو نقطه، نقطه ویرگول، علامت سوال، علامت تعجب، خط جدید یا پاراگراف جدید بگویید. خط جدید در نوشتا حفظ می‌شود. در کادر مقصد به فاصله تبدیل می‌شود تا پیام ارسال نشود.</p>
+  </details>
+  <p>درج خودکار فقط برای متن کامل است. متن خام در تاریخچه می‌ماند.</p>
+  <label>پروژهٔ فعال <input id="wProject" maxlength="60" placeholder="خالی برای قوانین عمومی"></label>
+  <details><summary>واژه‌های برنامه‌نویسی</summary><p id="wTech"></p></details>
+  <hr>
+  <div class="writing-grid">
+    <select id="wType" aria-label="نوع قانون"><option value="word">واژه یا عبارت</option><option value="snippet">متن آماده</option></select>
+    <input id="wScope" aria-label="محدوده" maxlength="60" placeholder="نام پروژه یا خالی برای همه">
+  </div>
+  <input id="wFrom" aria-label="عبارت گفتاری" maxlength="96" placeholder="عبارت گفتاری، مثلاً گیت هاب">
+  <textarea id="wTo" rows="2" dir="auto" maxlength="4000" aria-label="خروجی" placeholder="متن جایگزین"></textarea>
+  <p>برای متن آماده فقط بگویید «میانبر» و سپس نام آن. عبارت را بدون «میانبر» ثبت کنید.</p>
+  <div class="row"><button id="wAdd">افزودن قانون</button><button id="wClear" hidden>لغو ویرایش</button></div>
+  <div id="wRules"></div>
+  <div class="row"><button id="wImport">ورود فایل</button><input id="wFile" type="file" accept=".csv,.json" hidden><button id="wJSON">خروجی JSON</button><button id="wCSV">خروجی CSV</button></div>
+  <hr>
+  <label>آزمایش قبل از ذخیره<textarea id="wSample" rows="2" maxlength="5000" placeholder="می خوام پروژه ها رو تو گیت هاب ببینم"></textarea></label>
+  <output id="wPreview" dir="auto"></output>
+  <p role="alert" id="wError"></p>
+  <div class="row"><button class="black" id="wSave">ذخیره</button><button id="wDismiss">انصراف</button></div>
+</dialog>
+<dialog id="writingCompare" aria-labelledby="compareTitle">
+  <h2 id="compareTitle">مقایسهٔ نگارش</h2>
+  <label>متن خام<textarea id="wRaw" readonly rows="5"></textarea></label>
+  <label>پیشنهاد نوشتا<textarea id="wEdited" rows="5"></textarea></label>
+  <div class="row"><button id="wApply" class="black">اعمال پیشنهاد</button><button id="wRestore">متن خام</button><button id="wBack">انصراف</button></div>
+</dialog>
 <script src="dialogs.js"></script>
 <script src="speech.js"></script>
 <script src="icons.js"></script>
@@ -193,5 +235,7 @@
     <script src="ui.js"></script>
     <script src="companion.js"></script>
     <script src="audio-options.js"></script>
+    <script src="persian.js"></script>
+    <script src="writing-ui.js"></script>
   </body>
 </html>

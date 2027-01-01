@@ -13,6 +13,7 @@ type Item struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
 	Title   string `json:"title"`
+	Raw string `json:"raw,omitempty"`
 	Text    string `json:"text"`
 	Folder  string `json:"folder"`
 	Pinned  bool   `json:"pinned"`
