@@ -59,9 +59,12 @@ func (s *input) close() {
 	s.reader.drop()
 	s.client.drop()
 }
-func openInput(e *obj, flow uintptr) *input {
+func openInput(e *obj, flow uintptr, device string) *input {
 	var dev *obj
-	if !e.call(4, flow, 0, uintptr(unsafe.Pointer(&dev))) {
+	if flow==1 && device!="" {
+        _,dev=microphones(e,device)
+        if dev==nil{return nil}
+    } else if !e.call(4, flow, 0, uintptr(unsafe.Pointer(&dev))) {
 		return nil
 	}
 	defer dev.drop()
@@ -174,9 +177,23 @@ func capture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer e.drop()
-	mic := openInput(e, 1)
+	var settings audioOptions
+    if readLocal("audio.json",&settings)!=nil{w.WriteHeader(500);return}
+    probe:=r.URL.Query().Get("probe")=="1"
+    if probe {settings.Device=r.Header.Get("X-Mic-ID")}
+    micOnly:=probe || r.URL.Query().Get("mic")=="1"
+    if micOnly && !probe && settings.Cues {
+        syscall.NewLazyDLL("kernel32.dll").NewProc("Beep").Call(840,60)
+        if r.Context().Err()!=nil{return}
+    }
+    mic := openInput(e, 1, settings.Device)
+    if mic==nil && settings.Device!="" {http.Error(w,"microphone unavailable",409);return}
+    if mic!=nil && micOnly && !probe && settings.Cues {
+        defer syscall.NewLazyDLL("kernel32.dll").NewProc("Beep").Call(520,65)
+    }
 	defer mic.close()
-	sys := openInput(e, 0)
+	var sys *input
+	if !micOnly {sys = openInput(e, 0,"")} else if mic == nil { w.WriteHeader(503); return }
 	defer sys.close()
 	if mic == nil && sys == nil {
 		w.WriteHeader(503)
@@ -192,13 +209,16 @@ func capture(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	flush := w.(http.Flusher)
 	flush.Flush()
-	tick := time.NewTicker(50 * time.Millisecond)
+	var timeout <-chan time.Time
+    if probe {timeout=time.After(5*time.Second)}
+    tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-tick.C:
+		case <-timeout:return
+        case <-tick.C:
 			var mix [800]float32
 			var level [2]int
 			for channel, s := range []*input{mic, sys} {

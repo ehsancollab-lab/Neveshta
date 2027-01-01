@@ -1,0 +1,9 @@
+chatterbox-tts
+huggingface_hub
+safetensors
+num2fawords
+imageio-ffmpeg>=0.5,<1
+# Perth imports pkg_resources when initializing the real watermarker.
+setuptools==79.0.1
+
+scipy>=1.12,<2

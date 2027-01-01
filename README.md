@@ -7,6 +7,14 @@
   <p><a href="https://github.com/ehsancollab-lab/Neveshta/releases">All releases</a> · Windows 10/11 · Version 3.0.1 (Preview) · <a href="LICENSE">GPL-3.0-or-later</a></p>
 </div>
 
+### [Voice setup and usage](Voice.md)
+
+The v3.0.1 installer predates the Voice features.
+
+برای تولید گفتار با صدای عادی، در «تبدیل متن به صدا» موتور استودیویی را انتخاب کنید. فایل WAV و اجازهٔ صاحب صدا فقط برای صدای دلخواه لازم‌اند.
+
+برای تبدیل ضبط‌های طولانی تلگرام، «آپلود فایل» را باز کنید و مدت هر بخش AAC را انتخاب کنید. فایل اصلی تغییر نمی‌کند و متن بخش‌ها پشت سر هم ذخیره می‌شود. این قابلیت برای فایل‌های AAC با ساختار ADTS است.
+
 Neveshta turns Persian speech into editable text on your own computer. Transcribe meetings, voice notes and audio files without uploading your recordings to a cloud service or creating an account. The Persian recognition model is bundled with the application.
 
 ![Live transcription interface](docs/live.png)

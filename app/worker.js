@@ -93,7 +93,8 @@ function create(make, lang) {
   return p;
 }
 const newSession = lang => create((l, err, n) => x.tinyasr_session_new(M, l, x.tinyasr_clock(), BEAM, 1, err, n), lang);
-let span=0,quiet=0;
+let energySum=0,span=0,quiet=0,streamLive=false,heard=false;
+let fileSession = 0;
 function stop() {
   if (!S) return;
   postMessage({ type: "events", ev: JSON.parse(str(x.tinyasr_session_finish(S))) });
@@ -115,7 +116,7 @@ onmessage = async ev => {
     } else if (m.type === "start") {
       stop();
       M = models[m.file];
-      span=quiet=0;S = newSession(m.lang);
+      streamLive=!!m.streamLive;heard=false;energySum=span=quiet=0;S = newSession(m.lang);
     } else if (m.type === "audio" && S) {
       for(let pos=0;pos<m.x.length;pos+=1600){
         const chunk=m.x.subarray(pos,pos+1600);
@@ -124,8 +125,17 @@ onmessage = async ev => {
         span+=chunk.length;
         let energy=0;for(const value of chunk)energy+=value*value;
         quiet=energy<chunk.length*0.000016?quiet+chunk.length:0;
-        if(span>=16000*75 && quiet>=16000*0.9){
-          stop();postMessage({type:'boundary'});S=newSession('fa');span=quiet=0;
+        energySum+=energy;
+        if(ev.some(e=>e.type==="partial" && (e.open.length || e.tail.length)))heard=true;
+        // Look for relative dips, even when room noise never reaches silence.
+        // Bound the wait once speech is recognized. Finalize the session so
+        // later ASR revisions cannot overwrite text already sent to Windows.
+        const liveCut=streamLive && heard && span>=16000*2.5 && (
+          quiet>=16000*0.3 ||
+          energy/chunk.length < energySum/span*(span<16000*3.2?0.035:0.15) ||
+          span>=16000*4);
+        if(liveCut || (span>=16000*75 && quiet>=16000*0.9)){
+          stop();postMessage({type:'boundary',liveCut});S=newSession('fa');energySum=span=quiet=0;heard=false;
         }
       }
       postMessage({type:'consumed',samples:m.x.length});
@@ -135,7 +145,7 @@ onmessage = async ev => {
       stop();
       const t = performance.now();
       const totalSec = m.x.length / 16000;
-      const f = create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
+      const f = fileSession || create((l, err, n) => x.tinyasr_file_new(models[m.file], l, BEAM, err, n), m.lang);
       const drain = () => {
         for (let r; (r = x.tinyasr_file_next(f));) {
           postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
@@ -148,6 +158,13 @@ onmessage = async ev => {
         drain();
         postMessage({type:"progress",done:(off+ch.length)/m.x.length});
       }
+      if (m.more) {
+        // Keep the recognizer context across decode windows, including unfinished words.
+        fileSession = f;
+        postMessage({type: "filepart"});
+        return;
+      }
+      fileSession = 0;
       x.tinyasr_file_finish(f);
       drain();
       const lang = str(x.tinyasr_file_lang(f));

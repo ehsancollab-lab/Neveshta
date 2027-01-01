@@ -190,6 +190,7 @@ function openMenu(i, b) {
   const action = (k, t, fn) =>
     button(menu, k, t, () => {
       menu.hidden = true;
+      b.focus({preventScroll:true});
       fn();
     });
   action("pin", i.pinned ? "برداشتن سنجاق" : "سنجاق کردن", () => {
@@ -296,10 +297,12 @@ function dialog(type, i) {
     sync();
   };
   box.showModal();
-  if (!name.hidden) name.select();
+  if (del) $("no").focus();
+  else if (!name.hidden) {name.focus();name.select();}
 }
 
 function count() {
+  $("writingReview").hidden=!!job || !selected || selected.kind==="folder";
   copy.disabled = $("export").disabled = !out.value.trim();
   $("editor").hidden = selected?.kind === "folder" || (!selected && !out.value);
   $("count").textContent = fa(out.value.trim() ? out.value.trim().split(/\s+/).length : 0) + " کلمه";
@@ -339,6 +342,7 @@ function sync() {
   mic.disabled = !ready || processing;
   pick.disabled = !ready || !!job;
   pick.hidden = !!job;
+  $("aacOptions").hidden = !!job;
   $("progress").hidden = !job || mode !== "file";
   $("new").disabled = !!job;
   count();
@@ -435,20 +439,149 @@ const time = (sec) =>
   [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, Math.floor(sec) % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+let feedback=null;
 function widget() {
   const s = {
     mode: job ? (processing ? "finish" : mode) : "",
     job: job?.id || "",
     start: job?.created || 0,
     percent: pct,
-    hidden: document.hidden,
+    dictating,
+    hidden: dictating ? !!prefs?.Overlay : document.hidden,
   };
+  if(!job && feedback)Object.assign(s,feedback);
   stateQueue = stateQueue.then(() => post("state", s, "state")).catch(() => {});
 }
 document.onvisibilitychange = () => {
   widget();
   if (!document.hidden) wave();
 };
+let dictating = false, outputStream=null, committedBase="";
+const dictationPost=(method,body={})=>post("dictation/"+method,body,"dictation");
+let prefs;
+const dToggle=$("dictationEnabled"), dPanel=$("dictationPanel");
+const reasons={
+  revision:"متن نهایی با قسمت تایپ‌شده تفاوت داشت. برای جلوگیری از تکرار، درج متوقف شد.",
+  uncertain:"نتیجهٔ درج مشخص نیست. پیش از کپی، کادر مقصد را بررسی کنید.",
+  conflict:"این میانبر در ویندوز اشغال است. ترکیب دیگری انتخاب کنید.",
+  busy:"ابتدا ضبط و درج متن را تمام کنید.",
+  storage:"ذخیرهٔ تنظیمات روی دیسک انجام نشد.",
+  held:"کلید میانبر هنوز پایین بود. بعد از توقف کلیدها را رها کنید.",
+  unverified:"کادر نوشتن در شروع ضبط تأیید نشد. ابتدا داخل کادر متن کلیک کنید.",
+  focus:"پنجره یا کادر مقصد تغییر کرد. برای حفظ حریم خصوصی درج متوقف شد.",
+  partial:"فوکوس یا وضعیت کلیدها تغییر کرد. بخشی از متن ممکن است درج شده باشد.",
+  blocked:"ویندوز ارسال کلیدها را نپذیرفت. سطح دسترسی برنامهٔ مقصد را بررسی کنید.",
+  missing:"مقصد ضبط دیگر در دسترس نیست.",
+  "Invalid text":"متن برای درج خودکار طولانی است."
+};
+const shortcut=p=>[p.Mods&2?"Ctrl":"",p.Mods&4?"Shift":"",p.Mods&1?"Alt":"",
+  p.Key===32?"Space":p.Key>=112?"F"+(p.Key-111):String.fromCharCode(p.Key)].filter(Boolean).join(" + ");
+function showPrefs(p){
+  prefs=p;
+  dToggle.checked=p.Enabled;
+  $("dictationKeys").textContent=shortcut(p);
+  $("dictationOpen").disabled=dToggle.disabled=false;
+}
+async function configure(p){
+  const r=await dictationPost("settings",p);
+  if(!r.ok)throw Error(reasons[(await r.text()).trim()]||"ارتباط با میانبر ویندوز برقرار نشد.");
+  if(p.Read){
+    const settings=await r.json();
+    if(settings.Warning)say(reasons[settings.Warning]);
+    showPrefs(settings);
+  }else showPrefs(p);
+}
+configure({Read:true}).catch(()=>say("تنظیمات تایپ صوتی در دسترس نیست."));
+dToggle.onchange=async()=>{
+  const Enabled=dToggle.checked;
+  dToggle.checked=prefs.Enabled;
+  dToggle.disabled=$("dictationOpen").disabled=true;
+  try {await configure({...prefs,Enabled});say("");}
+  catch(e){showPrefs(prefs);say(e.message);}
+};
+for(const n of [32,...Array.from({length:10},(_,i)=>48+i),...Array.from({length:26},(_,i)=>65+i),...Array.from({length:11},(_,i)=>112+i)])
+  $("dKey").add(new Option(shortcut({Mods:0,Key:n}),n));
+function editPrefs(p){
+  for(const name of ["Key","Mods","Delay"])$("d"+name).value=p[name];
+  for(const name of ["Remember","Overlay","Hold","FinalOnly"])$("d"+name).checked=p[name];
+  $("dError").textContent="";
+  previewKeys();
+}
+const captureKey=$("dCapture");
+function previewKeys(){
+  const keys=shortcut({Mods:Number($("dMods").value),Key:Number($("dKey").value)});
+  $("dPreview").replaceChildren(...keys.split(" + ").map(key=>{
+    const cap=document.createElement("kbd");
+    cap.textContent=key;
+    return cap;
+  }));
+}
+function endCapture(){
+  captureKey.setAttribute("aria-pressed","false");
+  captureKey.textContent="ثبت با صفحه‌کلید";
+}
+captureKey.onclick=()=>{
+  captureKey.focus();
+  captureKey.setAttribute("aria-pressed","true");
+  captureKey.textContent="میانبر را بزنید · Esc برای لغو";
+};
+captureKey.onblur=endCapture;
+captureKey.onkeydown=e=>{
+  if(captureKey.getAttribute("aria-pressed")!=="true" || e.key==="Tab")return;
+  e.preventDefault();
+  if(e.key==="Escape"){$("dError").textContent="";endCapture();return;}
+  if(["Shift","Alt","Control"].includes(e.key))return;
+  const mods=Number(e.altKey)+2*Number(e.ctrlKey)+4*Number(e.shiftKey);
+  const code=e.code;
+  // Some Windows input providers deliver a virtual key but no scan code.
+  // Limit that fallback to the same allowlist as the native hotkey service.
+  const vk=e.keyCode;
+  const fallback=(vk===32 || (vk>=48&&vk<=57) || (vk>=65&&vk<=90) || (vk>=112&&vk<=122))?vk:0;
+  const key=code==="Space"?32:/^F([1-9]|10|11)$/.test(code)?111+Number(code.slice(1)):
+    /^(Key[A-Z]|Digit[0-9])$/.test(code)?code.at(-1).charCodeAt(0):(!code||code==="Unidentified")?fallback:0;
+  if(e.metaKey||!(mods&3)||!key){
+    $("dError").textContent="از Ctrl یا Alt همراه حرف، عدد، فاصله یا F1 تا F11 استفاده کنید.";
+    return;
+  }
+  $("dMods").value=mods;
+  $("dKey").value=key;
+  $("dError").textContent="";
+  endCapture();
+  previewKeys();
+};
+$("dMods").onchange=$("dKey").onchange=()=>{$("dError").textContent="";previewKeys();};
+dPanel.addEventListener("close",endCapture);
+$("dictationOpen").onclick=()=>{editPrefs(prefs);dPanel.showModal();};
+$("dReset").onclick=()=>editPrefs({Key:32,Mods:6,Delay:20,Overlay:true});
+$("dClose").onclick=()=>dPanel.close();
+$("dSave").onclick=async()=>{
+  const next={...prefs};
+  for(const name of ["Key","Mods","Delay"])next[name]=Number($("d"+name).value);
+  for(const name of ["Remember","Overlay","Hold","FinalOnly"])next[name]=$("d"+name).checked;
+  $("dSave").disabled=true;
+  try {await configure(next);dPanel.close();say("");}
+  catch(e){$("dError").textContent=e.message;}
+  finally{$("dSave").disabled=false;}
+};
+let pendingInsertion=null;
+function cancelDictation(){
+  if(pendingInsertion){
+    const task=pendingInsertion;
+    task.cancelled=true;
+    $("cancelDictation").hidden=true;
+    task.stream.cancel().catch(()=>say("توقف درج تأیید نشد. کادر مقصد را بررسی کنید."));
+    say("درخواست توقف ارسال شد. متن قبلی پاک نمی‌شود.");
+    return;
+  }
+  if(!dictating || !job)return;
+  dictating=false;
+  notice="ادامهٔ درج لغو شد. متن قبلی پاک نمی‌شود.";
+  $("cancelDictation").hidden=true;
+  mic.disabled=true;
+  active?.abort();
+  (outputStream ? outputStream.cancel() : dictationPost("cancel")).catch(()=>say("لغو درج به ویندوز نرسید. برنامه را دوباره باز کنید."));
+}
+$("cancelDictation").onclick=cancelDictation;
 async function events() {
   try {
     const r = await fetch("alive");
@@ -456,6 +589,14 @@ async function events() {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (value.includes(2)) {
+        if (ready && !job && !document.querySelector("dialog[open]") && $("dictationEnabled").checked) {
+          dictating=true; outputStream=null; $("cancelDictation").hidden=false; mic.click();
+        } else dictationPost("cancel").catch(()=>{});
+      }
+      if (value.includes(4) && (pendingInsertion || dictating && job)) {
+        cancelDictation();
+      } else if (value.includes(3) && dictating && active) mic.click();
       if (value.includes(1) && job) {
         if (mode === "file") cancel();
         else if (active) mic.click();
@@ -467,13 +608,14 @@ async function events() {
 events();
 const label = mic.querySelector("span");
 function start(kind, title) {
+  feedback=null;
   supplied = consumed = 0;
   job = obj(kind, title, folder);
   selected = null;
   mode = kind;
   out.value = "";
   pct = 0;
-  result = partial = notice = "";
+  result = partial = notice = committedBase = "";
   lastSave = lastPaint = 0;
   samples.length = 0;
   sync();
@@ -519,8 +661,53 @@ function finish(msg = "") {
   clearTimeout(paintTimer);
   clearInterval(timer);
   paint(true);
+  $("cancelDictation").hidden=true;
+  if (dictating) {
+    dictating=false;
+    let text=out.value.trim();
+    if(text && !msg && !notice && prefs?.FinalOnly!==false && window.writingFinal){
+      try {
+        const edited=window.writingFinal(text);
+        if(edited!==text){
+          job.raw=out.value;
+          job.text=out.value=edited;
+          save(job);
+          text=edited;
+        }
+      } catch {notice="اصلاح متن کامل نشد. متن خام را بررسی کنید.";}
+    }
+    const insert=!!(text && !msg && !notice);
+    const indicator=feedback={job:job.id,hidden:!!prefs?.Overlay,mode:"inserting"};
+    const task={stream:outputStream,cancelled:false};
+    if(insert && outputStream){
+      pendingInsertion=task;
+      $("cancelDictation").textContent="توقف ادامهٔ درج";
+      $("cancelDictation").hidden=false;
+    }
+    const action=outputStream ? (insert ? outputStream.finish(text) : outputStream.cancel()) : dictationPost("cancel");
+    outputStream=null;
+    action.then(async r=>{
+      const reason=r.ok?"":(await r.text()).trim();
+      if(feedback!==indicator)return;
+      indicator.mode=r.ok&&insert&&!task.cancelled?"success":"failure";
+      if(!r.ok && r.headers.get("X-Recovery")==="ready")say(reasons[reason]+" به همان کادر برگردید و تا یک دقیقه Alt + Shift + Z بزنید.");
+      else if(!r.ok)say((reasons[reason]||"درج متوقف شد.")+" متن کامل در نوشتا در دسترس است.");
+    }).catch(()=>{
+      indicator.mode="failure";
+      if(feedback===indicator)say("پاسخ ویندوز دریافت نشد. قبل از کپی، کادر مقصد را بررسی کنید.");
+    }).finally(()=>{
+      if(pendingInsertion===task){
+        pendingInsertion=null;
+        if(!dictating)$("cancelDictation").hidden=true;
+      }
+      if(feedback!==indicator)return;
+      widget();
+      setTimeout(()=>{if(feedback===indicator){feedback=null;widget();}},indicator.mode==="success"?1100:3500);
+    });
+  }
   selected = items.includes(job) ? job : null;
   job = null;
+  aacJob = null;
   processing = live = false;
   active = null;
   label.textContent = "شروع ضبط";
@@ -537,6 +724,11 @@ function cancel() {
   if (!job || mode !== "file") return;
   worker?.terminate();
   ready = false;
+  if (aacJob && result.trim()) {
+    finish("تبدیل لغو شد. متن تا اینجا ذخیره شد.");
+    init().catch(failed);
+    return;
+  }
   if (items.includes(job)) {
     items = items.filter((i) => i !== job);
     save({ id: job.id, kind: "delete" });
@@ -562,7 +754,7 @@ function render(ev) {
     if (e.type === "partial") partial = words([...e.open, ...e.tail]);
     else if (e.type === "commit" || e.type === "replace") {
       const text = words(e.words);
-      if (e.type === "replace") result = text;
+      if (e.type === "replace") result = committedBase + text;
       else if (text)
         result +=
           (result && !result.endsWith("\n")
@@ -573,9 +765,42 @@ function render(ev) {
       partial = "";
     }
   }
+  if(dictating && outputStream && !prefs.FinalOnly && !(prefs.Hold && (prefs.Mods&1))){
+    outputStream.push(result);
+  }
   paint();
 }
-let lengthSec = 0;
+let lengthSec = 0, aacJob = null;
+async function decodePart(blob, token) {
+  const bytes = await blob.arrayBuffer();
+  if (job !== token) return;
+  const a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
+  if (job !== token) return;
+  if (!aacJob) lengthSec = a.duration;
+  const x = a.getChannelData(0).slice();
+  for (let c = 1; c < a.numberOfChannels; c++) {
+    const ch = a.getChannelData(c);
+    for (let i = 0; i < x.length; i++) x[i] += ch[i];
+  }
+  if (a.numberOfChannels > 1) for (let i = 0; i < x.length; i++) x[i] /= a.numberOfChannels;
+  const more = !!aacJob && aacJob.index + 1 < aacJob.parts.length;
+  worker.postMessage({ type: "file", file: "fa", lang: "fa", x, more }, [x.buffer]);
+}
+async function nextAAC(token) {
+  const {blob, parts, index} = aacJob;
+  const part = parts[index];
+  $("filename").textContent = "بخش " + fa(index + 1) + " از " + fa(parts.length) + " · " + blob.name;
+  progress(Math.floor(100 * part.from / lengthSec), lengthSec);
+  try {
+    await decodePart(blob.slice(part.start, part.end), token);
+  } catch {
+    if (job !== token) return;
+    worker.terminate();
+    ready = false;
+    finish("خواندن بخش " + fa(index + 1) + " ممکن نشد. متن قبلی حفظ شده است.");
+    init().catch(failed);
+  }
+}
 function failed(e) {
   console.error(e);
   ready = false;
@@ -589,6 +814,7 @@ async function read(path) {
   const r = await fetch(path);
   if (!r.ok) throw Error(path);
   const data = await r.arrayBuffer();
+  if (!data.byteLength) throw Error("Empty local asset: " + path);
   return new Uint8Array(data)[0] === 31
     ? new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
     : data;
@@ -608,8 +834,8 @@ async function init() {
           : 1;
   const [wasm, vad, model, mt] = await Promise.all([
     fast("tinyasr"),
-    read("silero_vad.onnx.gz"),
-    read("fa.tzf.gz"),
+    read("asr/vad"),
+    read("asr/acoustic"),
     threads > 1 ? fast("mt").catch(() => null) : null,
   ]);
   const w = (worker = new Worker("worker.js"));
@@ -627,7 +853,8 @@ async function init() {
         break;
       case "boundary":
         partial = "";
-        if (result) result = result.trimEnd() + "\n\n";
+        if (result && !m.liveCut) result = result.trimEnd() + "\n\n";
+        committedBase=result ? result.trimEnd()+(m.liveCut?" ":"\n\n") : "";
         break;
       case "consumed":
         consumed += m.samples;
@@ -639,9 +866,18 @@ async function init() {
       case "events":
         if (job) render(m.ev);
         break;
+      case "filepart":
+        if (job && aacJob) {
+          paint(true);
+          aacJob.index++;
+          nextAAC(job);
+        }
+        break;
       case "progress":
         if (job) {
-          const n = Math.min(99, Math.floor(m.done * 100));
+          const part = aacJob?.parts[aacJob.index];
+          const fraction = part ? (part.from + m.done * (part.to - part.from)) / lengthSec : m.done;
+          const n = Math.min(99, Math.floor(fraction * 100));
           if (n > pct) progress(n, lengthSec);
         }
         break;
@@ -668,21 +904,18 @@ async function convert(blob) {
   $("percent").textContent = "";
   $("bar").removeAttribute("value");
   try {
-    const bytes = await blob.arrayBuffer();
-    if (job !== token) return;
-    const a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
-    if (job !== token) return;
-    lengthSec = a.duration;
-    progress(0, lengthSec);
-    const x = a.getChannelData(0).slice();
-    for (let c = 1; c < a.numberOfChannels; c++) {
-      const ch = a.getChannelData(c);
-      for (let i = 0; i < x.length; i++) x[i] += ch[i];
+    if (/\.(aac|adts)$/i.test(blob.name)) {
+      const parts = await indexAAC(blob, 60 * Number($("aacMinutes").value), () => job !== token);
+      if (job !== token) return;
+      lengthSec = parts[parts.length - 1].to;
+      aacJob = {blob, parts, index: 0};
+      await nextAAC(token);
+    } else {
+      await decodePart(blob, token);
+      if (job === token) progress(0, lengthSec);
     }
-    if (a.numberOfChannels > 1) for (let i = 0; i < x.length; i++) x[i] /= a.numberOfChannels;
-    worker.postMessage({ type: "file", file: "fa", lang: "fa", x }, [x.buffer]);
   } catch (e) {
-    if (token === job) finish("صدا خوانده نشد. فایل WAV یا MP3 رو امتحان کن.");
+    if (token === job) finish("صدا خوانده نشد. سالم بودن فایل و قالب آن را بررسی کنید.");
   }
 }
 pick.onclick = () => file.click();
@@ -735,17 +968,24 @@ mic.onclick = async () => {
   mic.classList.add("on");
   $("source").textContent = "اتصال به دستگاه‌های صدا…";
   try {
-    const r = await fetch("listen", {
+    const r = await fetch(dictating ? "listen?mic=1" : "listen", {
       method: "POST",
       headers: { "X-Transcript": "record" },
       signal: controller.signal,
     });
     if (!r.ok) throw Error("audio");
-    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", system: "فقط صدای سیستم" }[
+    $("source").textContent = { both: "میکروفون و سیستم", mic: "فقط میکروفون", fixture: "آزمایش با نمونهٔ محلی · میکروفون خاموش", system: "فقط صدای سیستم" }[
       r.headers.get("X-Source")
     ];
-    live = true;
-    worker.postMessage({ type: "start", file: "fa", lang: "fa" });
+    const streamLive=dictating && !prefs.FinalOnly && !(prefs.Hold && (prefs.Mods&1));
+    if(dictating){
+      const session=Number(r.headers.get("X-Dictation"));
+      if(!Number.isSafeInteger(session)||session<1)throw Error("missing recording session");
+      outputStream=createDictationStream(session,dictationPost);
+      $("cancelDictation").textContent=streamLive?"توقف ادامهٔ درج":"توقف بدون درج";
+    }
+    live=true;
+    worker.postMessage({ type: "start", file: "fa", lang: "fa",streamLive });
     const reader = r.body.getReader();
     let rest = new Uint8Array();
     while (!controller.signal.aborted) {

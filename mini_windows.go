@@ -37,7 +37,7 @@ func widget() {
 		runtime.KeepAlive(t)
 		return handle
 	}
-	win := makeWindow("STATIC", "نوشتا", 0x88, 0x80000000, 0, 0, 426, 40, 0, 0)
+	win := makeWindow("STATIC", "نوشتا", 0x08000088, 0x80000000, 0, 0, 426, 40, 0, 0)
 	if win == 0 {
 		return
 	}
@@ -64,7 +64,8 @@ func widget() {
 	var meters [2][14]int
 	const white = 0xffffff
 	const red = 0x2c2cd3
-	paint := func() {
+	var keys companionKeys
+    paint := func() {
 		var ps struct {
 			dc              uintptr
 			erase           int32
@@ -100,7 +101,11 @@ func widget() {
 		clock := fmt.Sprintf("%02d:%02d:%02d", elapsed/3600, elapsed/60%60, elapsed%60)
 		box(width-34, 6, 28, 28, 28, 0x2a2a2a)
 		label(width-34, 28, "×")
-		if s.Mode == "file" {
+		if s.Mode == "inserting" || s.Mode == "success" || s.Mode == "failure" {
+			caption := map[string]string{"inserting": "در حال درج متن…", "success": "ارسال کلیدها تمام شد", "failure": "درج کامل نشد · متن در نوشتا است"}
+			if s.Mode=="failure" && keys.retry {caption["failure"]="همان کادر · Alt + Shift + Z"}
+            label(10, 225, caption[s.Mode])
+		} else if s.Mode == "file" {
 			label(40, 78, clock)
 			label(126, 116, fmt.Sprintf("تبدیل فایل  %d٪", s.Percent))
 			for j := 0; j < 8; j++ {
@@ -128,7 +133,11 @@ func widget() {
 					box(uintptr(68+110*c+4*j), uintptr(19-v), 2, uintptr(2+2*v), 2, 0xbfbfbf)
 				}
 			}
-			label(254, 82, clock)
+			if s.Mode == "finish" {
+				label(254, 82, "پردازش…")
+			} else {
+				label(254, 82, clock)
+			}
 			box(352, 6, 28, 28, 28, red)
 			if s.Mode == "finish" || s.Job == clicked {
 				label(352, 28, "…")
@@ -141,6 +150,9 @@ func widget() {
 		gd("DeleteObject", bmp)
 		gd("DeleteDC", dc)
 	}
+	anchors:=positions{}
+    if readLocal("positions.json",&anchors)!=nil || anchors==nil {anchors=positions{}}
+	var monitor uintptr
 	refresh := func() {
 		stateLock.Lock()
 		s = state
@@ -158,12 +170,15 @@ func widget() {
 			return
 		}
 		size := uintptr(426)
-		if s.Mode == "file" {
+		if s.Mode != "live" && s.Mode != "finish" {
 			size = 280
 		}
 		if size != width || !showing {
 			width = size
-			ui("SetWindowPos", win, ^uintptr(0), uintptr(area.right)-width-22, uintptr(area.bottom-62), width, 40, 0x10)
+			if !showing { monitor=ui("MonitorFromWindow",ui("GetForegroundWindow"),2) }
+			work:=monitorWork(monitor,area)
+            x,y:=position(work,anchors.lookup(monitorID(monitor),work),int32(width))
+			ui("SetWindowPos", win, ^uintptr(0), uintptr(x), uintptr(y), width, 40, 0x10)
 			region := gd("CreateRoundRectRgn", 0, 0, width+1, 41, 40, 40)
 			ui("SetWindowRgn", win, region, 1)
 			ui("ShowWindow", win, 4)
@@ -171,11 +186,27 @@ func widget() {
 		}
 		ui("InvalidateRect", win, 0, 0)
 	}
+	tray, explorerRestart := createCompanion(win)
+	defer tray.notify(2)
+	
+	var lastTip string
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+		if explorerRestart!=0 && m==explorerRestart {tray.update(0,lastTip);return 0}
 		switch m {
+		case trayEvent:
+			if l==0x202 {showOwner(true)}
+            if l==0x205 {trayMenu(win)}
+			return 0
+		case 0x21: // WM_MOUSEACTIVATE
+			return 3 // MA_NOACTIVATE
 		case 0x84:
 			return 1
 		case 0x113:
+			if w == 2 {
+				pollDictation()
+				companionTick(&keys,tray,&lastTip)
+				return 0
+			}
 			refresh()
 			return 0
 		case 0xf:
@@ -186,6 +217,14 @@ func widget() {
 		case 0x201:
 			x := l & 0xffff
 			if x >= width-38 && s.Mode != "file" {
+				if s.Mode == "inserting" || (s.Dictating && (s.Mode == "live" || s.Mode == "finish")) {
+					select {
+					case commands <- 4:
+						clicked = s.Job
+					default:
+					}
+					return 0
+				}
 				dismissed = s.Job
 				refresh()
 				return 0
@@ -202,6 +241,11 @@ func widget() {
 			}
 			ui("ReleaseCapture")
 			ui("SendMessageW", h, 0xA1, 2, 0)
+			var bounds rect
+			if ok,_,_:=user.NewProc("GetWindowRect").Call(h,uintptr(unsafe.Pointer(&bounds)));ok!=0 {
+				monitor=ui("MonitorFromWindow",h,2)
+				_ = anchors.save(monitorID(monitor),monitorWork(monitor,area),bounds)
+			}
 			return 0
 		case 0x10:
 			dismissed = s.Job
@@ -215,8 +259,24 @@ func widget() {
 		return
 	}
 	ui("SetTimer", win, 1, 125, 0)
+	initDictation()
+	ui("SetTimer", win, 2, 40, 0)
+	defer func() {
+		if dictation.Enabled {
+			ui("UnregisterHotKey", 0, dictation.id)
+		}
+	}()
 	var msg message
 	for int32(ui("GetMessageW", uintptr(unsafe.Pointer(&msg)), 0, 0, 0)) > 0 {
+		if msg.msg==0x312 && msg.wp==91 && keys.escape {
+			cancelCurrent()
+			continue
+		}
+		if msg.msg==0x312 && msg.wp==92 && keys.retry {go retryInsertion();continue}
+		if msg.msg == 0x312 && (msg.wp == 89 || msg.wp == 90) {
+			if !cancelQueued {toggleDictation(msg.wp)}
+			continue
+		}
 		ui("TranslateMessage", uintptr(unsafe.Pointer(&msg)))
 		ui("DispatchMessageW", uintptr(unsafe.Pointer(&msg)))
 	}
