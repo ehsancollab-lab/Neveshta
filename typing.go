@@ -33,3 +33,22 @@ func typeText(text string, focused func() bool, send func(unit uint16, keyUp boo
 	}
 	return nil
 }
+
+// Chromium editors can consume Ctrl+Space even for a Unicode packet.
+// U+2005 is a breakable typographic space, unlike NBSP. Keep it confined
+// to the Windows event pair: transcripts and suffix comparisons use U+0020.
+// Never synthesize a release of the user's physical Ctrl key.
+func wrapLiveSpaces(send func(uint16, bool) bool, ctrlDown func() bool) func(uint16, bool) bool {
+	var mapped bool
+	return func(unit uint16, up bool) bool {
+		if unit == ' ' {
+			if !up {
+				mapped = ctrlDown()
+			}
+			if mapped {
+				unit = '\u2005'
+			}
+		}
+		return send(unit, up)
+	}
+}

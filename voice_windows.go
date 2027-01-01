@@ -41,6 +41,7 @@ func voiceHandler(w http.ResponseWriter, r *http.Request) {
 		Device    string  `json:"device"`
 		Reference string  `json:"reference"`
 		Format    string  `json:"format"`
+		AudioFilter string `json:"audio_filter"`
 		Consent   bool    `json:"consent"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 15000000)).Decode(&request); err != nil {
@@ -102,9 +103,12 @@ func voiceHandler(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), speechTimeout(request.Model))
 	defer cancel()
 	args := []string{script, "tts", "--model", request.Model, "--voice", request.Voice, "--speed", fmt.Sprint(request.Speed), "--text-file", textPath, "--output", output}
-	if request.Model == "studio" {
-		if request.Emotion == 0 {
-			request.Emotion = 0.5
+	if request.AudioFilter != "" {
+        args = append(args, "--audio-filter", request.AudioFilter)
+    }
+    if request.Model == "studio" {
+        if request.Emotion == 0 {
+			request.Emotion = 0.52
 		}
 		args = append(args, "--emotion", fmt.Sprint(request.Emotion))
 		if request.Device != "" {
@@ -204,11 +208,12 @@ func voiceStatus(w http.ResponseWriter, r *http.Request) {
 	data, err := cmd.Output()
 	var catalog map[string]struct {
 		Ready bool `json:"ready"`
+        HumanReady bool `json:"human_ready"`
 	}
 	if err != nil || json.Unmarshal(data, &catalog) != nil {
 		http.Error(w, "Model check failed", 503)
 		return
 	}
 	_, fastErr := os.Stat(filepath.Join(os.Getenv("LOCALAPPDATA"), "NeveshtaVoice", "fast", "Scripts", "python.exe"))
-	json.NewEncoder(w).Encode(map[string]bool{"ready": catalog[req.Model].Ready, "presets": fastErr == nil && catalog["fast"].Ready})
+	json.NewEncoder(w).Encode(map[string]bool{"ready": catalog[req.Model].Ready, "human_ready": catalog[req.Model].HumanReady, "presets": fastErr == nil && catalog["fast"].Ready})
 }

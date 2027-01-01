@@ -20,15 +20,17 @@
     try {
       const r=await fetch("voice/status",{method:"POST",headers:{"X-Transcript":"voice","Content-Type":"application/json"},body:JSON.stringify({model:model.value})});
       if(!r.ok)throw Error();
-      const {ready,presets}=await r.json();
+      const {ready,presets,human_ready}=await r.json();
       if(id!==checkId)return;
       if(model.value==="studio"){
         for(const option of el("studioVoice").options){
           if(option.value.startsWith("persian-"))option.disabled=!presets;
+          if(option.value.startsWith("human-"))option.disabled=!human_ready;
         }
       }
-      setup.hidden=ready;
-      info.textContent=ready ? "فایل‌های مدل نصب شده‌اند · پردازش روی همین رایانه" : "برای نصب اولیه به اینترنت و پایتون ۳٫۱۱ نیاز دارید.";
+      if(model.value==="studio" && !human_ready && el("studioVoice").value.startsWith("human-"))el("studioVoice").value="default";
+      setup.hidden=ready && (model.value!=="studio" || human_ready);
+      info.textContent=ready && model.value==="studio" && !human_ready ? "برای دریافت مرجع انسانی، نصب مدل استودیویی را دوباره اجرا کنید." : ready ? "فایل‌های مدل نصب شده‌اند · پردازش روی همین رایانه" : "برای نصب اولیه به اینترنت و پایتون ۳٫۱۱ نیاز دارید.";
     } catch {
       if(id===checkId)info.textContent="وضعیت نصب مشخص نشد. می‌توانید تولید صدا را امتحان کنید.";
     }
@@ -48,7 +50,7 @@
     el("speechReferenceRow").hidden=!studio;
     el("speechSpeedRow").hidden=studio;
     el("speechVoiceRow").hidden=studio;
-    el("studioVoice").value="default";
+    el("studioVoice").value="human-d";
     changeVoice();
     checkModel();
   };
@@ -89,6 +91,7 @@
       const body={text,model,format:el("speechFormat").value,voice:el("speechVoice").value,speed:model==="studio"?1:speed};
       if(model==="studio"){
         body.emotion=Number(el("speechEmotion").value);
+        body.audio_filter=el("speechWarm").checked?"c":"none";
         body.device=el("speechDevice").value;
         body.voice=el("studioVoice").value;
       }
